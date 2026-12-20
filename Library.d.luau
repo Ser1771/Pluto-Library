@@ -23,6 +23,34 @@ export type WindowProfileOptions = {
     Avatar: (string | number)?,
 }
 
+export type LoadingOptions = {
+    Enabled: boolean?,
+    Title: string?,
+    Subtitle: string?,
+    Logo: (string | number)?,
+    Icon: (string | number)?,
+    Image: (string | number)?,
+    Blur: boolean?,
+    BlurStrength: ("Light" | "Medium" | "Heavy" | string)?,
+    Duration: number?,
+    Steps: { string }?,
+    Width: number?,
+    OnComplete: (() -> ())?,
+}
+
+export type LoadingCard = {
+    Progress: number,
+    Finished: boolean,
+    Destroyed: boolean,
+    Root: Frame,
+    SetProgress: (self: LoadingCard, Alpha: number, StatusText: string?) -> (),
+    SetStep: (self: LoadingCard, Current: number, Total: number, StatusText: string?) -> (),
+    SetStatus: (self: LoadingCard, StatusText: string) -> (),
+    SetTitle: (self: LoadingCard, TitleText: string) -> (),
+    Finish: (self: LoadingCard, OnComplete: (() -> ())?) -> (),
+    Destroy: (self: LoadingCard) -> (),
+}
+
 export type WindowOptions = {
     Title: string?,
     Footer: string?,
@@ -42,7 +70,11 @@ export type WindowOptions = {
     Font: (Enum.Font | Font)?,
     ToggleKeybind: Enum.KeyCode?,
     ShowMobileButtons: boolean?,
+    ForceMobileButtons: boolean?,
     BackgroundImage: (string | number)?,
+    Blur: boolean?,
+    BlurStrength: ("Light" | "Medium" | "Heavy" | string)?,
+    Loading: LoadingOptions?,
     Profile: WindowProfileOptions?,
 }
 
@@ -457,6 +489,7 @@ export type Library = {
     ImageManager: any,
 
     CreateWindow: (self: Library, Info: WindowOptions?) -> Window,
+    CreateLoading: (self: Library, Info: LoadingOptions?) -> LoadingCard,
     Toggle: (self: Library, State: boolean?) -> (),
     Unload: (self: Library) -> (),
     OnUnload: (self: Library, Callback: () -> ()) -> (),
@@ -466,9 +499,13 @@ export type Library = {
     SetWatermark: (self: Library, Text: string) -> (),
     SetWatermarkVisibility: (self: Library, Visible: boolean) -> (),
     SetDPIScale: (self: Library, Scale: number) -> (),
+    SetCornerRadius: (self: Library, Radius: number) -> (),
+    SetBlur: (self: Library, Enabled: boolean, Strength: string?) -> (),
+    SetBlurStrength: (self: Library, Strength: string) -> (),
+    IsUIBlurSupported: (self: Library) -> boolean,
     SetFont: (self: Library, FontFace: Enum.Font | Font) -> (),
     SetBackgroundImage: (self: Library, Image: string | number) -> (),
-    UpdateColorsUsingRegistry: (self: Library) -> (),
+    UpdateColorsUsingRegistry: (self: Library, Instant: boolean?) -> (),
     UpdateDependencyBoxes: (self: Library) -> (),
     DropdownDivider: (self: Library, Title: string?) -> any,
 }

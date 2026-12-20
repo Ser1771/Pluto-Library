@@ -2,6 +2,21 @@
 
 All notable changes to **Pluto Library** will be documented in this file.
 
+## [1.1.0] - 2026-12-20
+
+### Added
+- **Top-Slide Frosted Loading Card (`Library:CreateLoading` / `Window.Loading`)**: Slides down from the top of the screen with `UIBlur` applied strictly to the card backdrop while keeping `Logo` / `Icon` / `Image` crisp and unblurred; main window appears smoothly once loading finishes.
+- **Roblox `UIBlur` Support (`Library:SetBlur`, `Library:SetBlurStrength`)**: Native `UIBlur` toggle and `Light` / `Medium` / `Heavy` strength selector built into `ThemeManager`.
+- **Slider Dot Knob**: Circular white thumb knob with accent ring and spring hover/drag scaling on all sliders.
+- **New Curated Themes**: Added `Midnight`, `Sakura`, `Emerald`, `Amethyst`, `Crimson`, `Amber`, and `Frost Light` themes to `ThemeManager.lua`, plus live `Corner Radius` slider.
+- **Responsive Module Grid**: Automatically reflows 3 -> 2 -> 1 columns when resizing narrow or viewing on mobile screens.
+- **Visible Touch + Mouse Resize Handle**: Bottom-right diagonal resize grip (`move-diagonal-2`) working seamlessly on both touch and mouse devices, plus tap-vs-drag mobile toggle button protection.
+
+### Fixed
+- **Rounded Corner Bleed Bugs**: Fixed sidebar left corners, notification progress bar corners, and popover shadows poking outside rounded frames; added dynamic `Library:SetCornerRadius(radius)`.
+- **Theme Switch Flicker & State Bugs**: Fixed toggles/switches/checkboxes fighting `Library.Registry` on theme switches and added coalesced smooth `0.30s` color tween animations across the entire UI.
+- **Animations**: Added spring & quart micro-animations for sidebar active indicator bar, tab/category transitions, checkbox pop, toggle switches, dropdown expand, color picker pop-in, and dialogs.
+
 ## [1.0.0] - 2026-12-20
 
 ### Added

@@ -19,6 +19,23 @@ local Window = Library:CreateWindow({
     CornerRadius = 12,
     NotifySide = "Right",
     ToggleKeybind = Enum.KeyCode.RightControl,
+    Blur = true,
+    BlurStrength = "Medium",
+    Loading = {
+        Enabled = true,
+        Title = "Pluto",
+        Subtitle = "Initializing Pluto Library...",
+        Logo = "", -- Set rbxassetid://..., asset ID, or Lucide icon name (Logo / Icon / Image all supported)
+        Blur = true,
+        BlurStrength = "Heavy",
+        Duration = 1.6,
+        Steps = {
+            "Loading assets...",
+            "Preparing modules...",
+            "Applying theme...",
+            "Ready!",
+        },
+    },
     Profile = {
         Enabled = true,
         Name = Library.LocalPlayer.DisplayName,
@@ -372,6 +389,24 @@ MenuGroup:AddDropdown("DPIScaleSelect", {
 })
 
 MenuGroup:AddDivider()
+MenuGroup:AddButton({
+    Text = "Preview Loading Card",
+    Func = function()
+        Library:Toggle(false)
+        Library:CreateLoading({
+            Title = "Pluto",
+            Subtitle = "Replaying loading preview...",
+            Logo = "",
+            Blur = true,
+            BlurStrength = "Heavy",
+            Duration = 1.6,
+            OnComplete = function()
+                Library:Toggle(true)
+            end,
+        })
+    end,
+})
+
 MenuGroup:AddButton({
     Text = "Test Notification",
     Func = function()

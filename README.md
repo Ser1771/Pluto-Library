@@ -9,8 +9,11 @@ A modern, dark, modular Roblox UI library built on [Obsidian](https://github.com
 - **Horizontal Category / SubTab Strip** — Add categories (`Combat`, `Movement`, `Player`, `Render`, `Misc`) with icons and automatic module counters.
 - **3-Column Masonry Module Grid** — Expandable module cards with pin-to-top, smooth pill toggle switches, descriptions, quick keybind badges, and nested settings drawers.
 - **Obsidian-Compatible Groupbox API** — Supports `AddGroupbox`, `AddLeftGroupbox`, `AddRightGroupbox`, `AddLeftTabbox`, and `AddRightTabbox` so existing scripts and addons work seamlessly.
-- **Full Control Suite** — Checkboxes, Pill Toggles, Gradient Sliders (with right-click precision typing), Searchable Single/Multi Dropdowns, Inputs, Buttons/SubButtons, Labels, Dividers, Dependency Boxes, KeyPickers (Toggle/Hold/Always + Keybinds HUD), and Floating HSV + Alpha ColorPickers.
-- **Bundled Addons** — `addons/ThemeManager.lua` (Pluto default dark `#89B1F8` theme + 18 built-in themes + WCAG contrast checks) and `addons/SaveManager.lua` (JSON config save/load/autoload + module pin persistence).
+- **Top-Slide Frosted Loading Card** — Slides smoothly from the top with Roblox `UIBlur` applied only to the card backdrop while keeping your `Logo` / `Icon` / `Image` crisp and unblurred, revealing the main UI once loading finishes.
+- **Native Roblox `UIBlur` & 26 Themes** — Live frosted-glass blur toggle (`Light` / `Medium` / `Heavy`), smooth animated theme transitions, corner radius slider, and 26 built-in themes (`Default`, `Midnight`, `Sakura`, `Emerald`, `Amethyst`, `Crimson`, `Amber`, `Frost Light`, `Obsidian`, `Tokyo Night`, `Dracula`, `Catppuccin`, and more).
+- **Mobile & Touch Ready** — Responsive 3/2/1-column module grid, visible touch + mouse corner resize handle, and draggable mobile toggle button with tap-vs-drag protection.
+- **Full Control Suite** — Checkboxes, Pill Toggles, Gradient Sliders with circular dot knobs (and right-click precision typing), Searchable Single/Multi Dropdowns, Inputs, Buttons/SubButtons, Labels, Dividers, Dependency Boxes, KeyPickers (Toggle/Hold/Always + Keybinds HUD), and Floating HSV + Alpha ColorPickers.
+- **Bundled Addons** — `addons/ThemeManager.lua` (Pluto default dark `#89B1F8` theme + 25 additional themes + `UIBlur` controls + WCAG contrast checks) and `addons/SaveManager.lua` (JSON config save/load/autoload + module pin persistence).
 
 ## Repository Structure
 

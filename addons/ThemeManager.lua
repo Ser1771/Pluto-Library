@@ -61,76 +61,104 @@ local ThemeManager = {
             1,
             { FontColor = "eef0f6", MainColor = "14151b", AccentColor = "89b1f8", BackgroundColor = "0d0e12", OutlineColor = "222530", BackgroundImage = "" },
         },
+        ["Midnight"] = {
+            2,
+            { FontColor = "f0f6fc", MainColor = "101522", AccentColor = "38bdf8", BackgroundColor = "090d16", OutlineColor = "1e293b", BackgroundImage = "" },
+        },
+        ["Sakura"] = {
+            3,
+            { FontColor = "fdf2f8", MainColor = "1a1420", AccentColor = "f472b6", BackgroundColor = "110d16", OutlineColor = "31243b", BackgroundImage = "" },
+        },
+        ["Emerald"] = {
+            4,
+            { FontColor = "ecfdf5", MainColor = "111a17", AccentColor = "34d399", BackgroundColor = "0b1210", OutlineColor = "1f312b", BackgroundImage = "" },
+        },
+        ["Amethyst"] = {
+            5,
+            { FontColor = "f5f3ff", MainColor = "161322", AccentColor = "a78bfa", BackgroundColor = "0e0c18", OutlineColor = "2b2442", BackgroundImage = "" },
+        },
+        ["Crimson"] = {
+            6,
+            { FontColor = "fff1f2", MainColor = "1c1215", AccentColor = "fb7185", BackgroundColor = "120b0d", OutlineColor = "362026", BackgroundImage = "" },
+        },
+        ["Amber"] = {
+            7,
+            { FontColor = "fffbeb", MainColor = "1b1712", AccentColor = "fbbf24", BackgroundColor = "120f0b", OutlineColor = "332b20", BackgroundImage = "" },
+        },
+        ["Frost Light"] = {
+            8,
+            { FontColor = "111827", MainColor = "ffffff", AccentColor = "3b82f6", BackgroundColor = "f3f4f8", OutlineColor = "d1d5db", BackgroundImage = "" },
+        },
         ["Obsidian"] = {
-            19,
+            9,
             { FontColor = "ffffff", MainColor = "191919", AccentColor = "7d55ff", BackgroundColor = "0f0f0f", OutlineColor = "282828", BackgroundImage = "" },
         },
         ["BBot"] = {
-            2,
+            10,
             { FontColor = "ffffff", MainColor = "1e1e1e", AccentColor = "7e48a3", BackgroundColor = "232323", OutlineColor = "141414", BackgroundImage = "" },
         },
         ["Fatality"] = {
-            3,
+            11,
             { FontColor = "ffffff", MainColor = "1e1842", AccentColor = "c50754", BackgroundColor = "191335", OutlineColor = "3c355d", BackgroundImage = "" },
         },
         ["Jester"] = {
-            4,
+            12,
             { FontColor = "ffffff", MainColor = "242424", AccentColor = "db4467", BackgroundColor = "1c1c1c", OutlineColor = "373737", BackgroundImage = "" },
         },
         ["Mint"] = {
-            5,
+            13,
             { FontColor = "ffffff", MainColor = "242424", AccentColor = "3db488", BackgroundColor = "1c1c1c", OutlineColor = "373737", BackgroundImage = "" },
         },
         ["Tokyo Night"] = {
-            6,
+            14,
             { FontColor = "ffffff", MainColor = "191925", AccentColor = "6759b3", BackgroundColor = "16161f", OutlineColor = "323232", BackgroundImage = "" },
         },
         ["Ubuntu"] = {
-            7,
+            15,
             { FontColor = "ffffff", MainColor = "3e3e3e", AccentColor = "e2581e", BackgroundColor = "323232", OutlineColor = "191919", BackgroundImage = "" },
         },
         ["Quartz"] = {
-            8,
+            16,
             { FontColor = "ffffff", MainColor = "232330", AccentColor = "426e87", BackgroundColor = "1d1b26", OutlineColor = "27232f", BackgroundImage = "" },
         },
         ["Nord"] = {
-            9,
+            17,
             { FontColor = "eceff4", MainColor = "3b4252", AccentColor = "88c0d0", BackgroundColor = "2e3440", OutlineColor = "4c566a", BackgroundImage = "" },
         },
         ["Dracula"] = {
-            10,
+            18,
             { FontColor = "f8f8f2", MainColor = "44475a", AccentColor = "ff79c6", BackgroundColor = "282a36", OutlineColor = "6272a4", BackgroundImage = "" },
         },
         ["Monokai"] = {
-            11,
+            19,
             { FontColor = "f8f8f2", MainColor = "272822", AccentColor = "f92672", BackgroundColor = "1e1f1c", OutlineColor = "49483e", BackgroundImage = "" },
         },
         ["Gruvbox"] = {
-            12,
+            20,
             { FontColor = "ebdbb2", MainColor = "3c3836", AccentColor = "fb4934", BackgroundColor = "282828", OutlineColor = "504945", BackgroundImage = "" },
         },
         ["Solarized"] = {
-            13,
+            21,
             { FontColor = "839496", MainColor = "073642", AccentColor = "cb4b16", BackgroundColor = "002b36", OutlineColor = "586e75", BackgroundImage = "" },
         },
         ["Catppuccin"] = {
-            14,
+            22,
             { FontColor = "d9e0ee", MainColor = "302d41", AccentColor = "f5c2e7", BackgroundColor = "1e1e2e", OutlineColor = "575268", BackgroundImage = "" },
         },
         ["One Dark"] = {
-            15,
+            23,
             { FontColor = "abb2bf", MainColor = "282c34", AccentColor = "c678dd", BackgroundColor = "21252b", OutlineColor = "5c6370", BackgroundImage = "" },
         },
         ["Cyberpunk"] = {
-            16,
+            24,
             { FontColor = "f9f9f9", MainColor = "262335", AccentColor = "00ff9f", BackgroundColor = "1a1a2e", OutlineColor = "413c5e", BackgroundImage = "" },
         },
         ["Oceanic Next"] = {
-            17,
+            25,
             { FontColor = "d8dee9", MainColor = "1b2b34", AccentColor = "6699cc", BackgroundColor = "16232a", OutlineColor = "343d46", BackgroundImage = "" },
         },
         ["Material"] = {
-            18,
+            26,
             { FontColor = "eeffff", MainColor = "212121", AccentColor = "82aaff", BackgroundColor = "151515", OutlineColor = "424242", BackgroundImage = "" },
         }
     }
@@ -837,6 +865,45 @@ function ThemeManager:CreateThemeManager(Themesbox: any)
         ClearTextOnFocus = false,
         ClearTextOnBlur = false
     })
+
+    if ThemeManager.Library.SetBlur then
+        Themesbox:AddToggle("ThemeManager_UIBlur", {
+            Text = "Window Blur (UIBlur)",
+            Description = "Applies Roblox's frosted UIBlur effect behind the window.",
+            Default = ThemeManager.Library.BlurEnabled == true,
+            Callback = function(Value)
+                ThemeManager.Library:SetBlur(Value)
+            end,
+        })
+
+        Themesbox:AddDropdown("ThemeManager_BlurStrength", {
+            Text = "Blur Strength",
+            Default = ThemeManager.Library.BlurStrength or "Medium",
+            Values = { "Light", "Medium", "Heavy" },
+            AllowNull = false,
+            Multi = false,
+            Callback = function(Value)
+                if ThemeManager.Library.SetBlurStrength then
+                    ThemeManager.Library:SetBlurStrength(Value)
+                end
+            end,
+        })
+    end
+
+    if ThemeManager.Library.SetCornerRadius then
+        Themesbox:AddSlider("ThemeManager_CornerRadius", {
+            Text = "Corner Radius",
+            Description = "Window corner roundness in pixels.",
+            Default = ThemeManager.Library.CornerRadius or 12,
+            Min = 0,
+            Max = 20,
+            Rounding = 0,
+            Suffix = "px",
+            Callback = function(Value)
+                ThemeManager.Library:SetCornerRadius(Value)
+            end,
+        })
+    end
 
     Themesbox:AddDivider()
 
