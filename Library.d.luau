@@ -76,6 +76,8 @@ export type WindowOptions = {
     Blur: boolean?,
     BlurStrength: ("Light" | "Medium" | "Heavy" | string)?,
     BlurIntensity: number?,
+    Glow: boolean?,
+    HoverOutline: boolean?,
     PageStyle: ("Default" | "IconOnly" | "TextOnly" | string)?,
     Loading: LoadingOptions?,
     Profile: WindowProfileOptions?,
@@ -119,10 +121,12 @@ export type ModuleOptions = {
 }
 
 export type GroupboxOptions = {
-    Side: (number | "Left" | "Right" | string)?,
+    Side: (number | "Left" | "Center" | "Right" | string)?,
+    Column: (1 | 2 | 3)?,
     Name: string?,
     IconName: (string | number)?,
     Description: string?,
+    Underline: boolean?,
     Visible: boolean?,
     Collapsed: boolean?,
     DisableCollapsing: boolean?,
@@ -210,11 +214,42 @@ export type ButtonOptions = {
     Func: (() -> ())?,
     Callback: (() -> ())?,
     DoubleClick: boolean?,
+    HoldDuration: number?,
+    HoldTime: number?,
     Risky: boolean?,
     Disabled: boolean?,
     Visible: boolean?,
     Tooltip: string?,
     DisabledTooltip: string?,
+}
+
+export type DraggableLabelOptions = {
+    Idx: string?,
+    Title: string?,
+    Badge: string?,
+    Icon: (string | number)?,
+    Text: string?,
+    Position: UDim2?,
+    MinWidth: number?,
+    Horizontal: boolean?,
+    Visible: boolean?,
+    Locked: boolean?,
+    Items: { { Key: string, Value: any, Icon: (string | number)? } }?,
+}
+
+export type DraggableLabel = {
+    Idx: string,
+    Frame: Frame,
+    Locked: boolean,
+    Collapsed: boolean,
+    SetTitle: (self: DraggableLabel, Title: string) -> (),
+    SetText: (self: DraggableLabel, Text: string) -> (),
+    SetVisible: (self: DraggableLabel, Visible: boolean) -> (),
+    SetLocked: (self: DraggableLabel, Locked: boolean) -> (),
+    AddItem: (self: DraggableLabel, Key: string, Value: any, Icon: (string | number)?) -> any,
+    UpdateItem: (self: DraggableLabel, Key: string, Value: any) -> (),
+    RemoveItem: (self: DraggableLabel, Key: string) -> (),
+    Destroy: (self: DraggableLabel) -> (),
 }
 
 export type ColorPickerOptions = {
@@ -294,7 +329,7 @@ export type KeyPicker = {
     Destroy: (self: KeyPicker) -> (),
 }
 
-export type Toggle = {
+export type Toggle = ElementContainer<Toggle> & {
     Type: "Toggle",
     Idx: string,
     Value: boolean,
@@ -307,6 +342,8 @@ export type Toggle = {
     SetText: (self: Toggle, Text: string) -> (),
     AddColorPicker: (self: Toggle, Idx: string, Info: ColorPickerOptions) -> Toggle,
     AddKeyPicker: (self: Toggle, Idx: string, Info: KeyPickerOptions) -> Toggle,
+    AddSetting: (self: Toggle, Info: { Title: string?, Width: number? }?) -> ElementContainer<any>,
+    AddSettings: (self: Toggle, Info: { Title: string?, Width: number? }?) -> ElementContainer<any>,
     Destroy: (self: Toggle) -> (),
 }
 
@@ -389,6 +426,8 @@ export type ElementContainer<Self> = {
     AddDropdown: (self: Self, Idx: string, Info: DropdownOptions) -> Dropdown,
     AddInput: (self: Self, Idx: string, Info: InputOptions) -> Input,
     AddButton: (self: Self, InfoOrText: ButtonOptions | string, Callback: (() -> ())?) -> Button,
+    AddHoldButton: (self: Self, InfoOrText: ButtonOptions | string, DurationOrFunc: any?, MaybeFunc: (() -> ())?) -> Button,
+    AddGroupbox: (self: Self, InfoOrName: string | { Name: string?, IconName: any?, Collapsed: boolean?, Visible: boolean? }, Collapsed: boolean?) -> any,
     AddColorPicker: (self: Self, Idx: string, Info: ColorPickerOptions) -> ColorPicker,
     AddKeyPicker: (self: Self, Idx: string, Info: KeyPickerOptions) -> KeyPicker,
     AddDependencyBox: (self: Self) -> DependencyBox,
@@ -476,6 +515,7 @@ export type Window = {
     ActiveTab: Tab?,
     AddSidebarSection: (self: Window, Title: string) -> Frame,
     AddTab: (self: Window, NameOrInfo: string | TabOptions, Icon: (string | number)?, Description: string?) -> Tab,
+    AddSettingsTab: (self: Window, Info: { Name: string?, Section: string?, Icon: (string | number)?, ThemeManager: any?, SaveManager: any? }?) -> Tab,
     AddDialog: (self: Window, Idx: string, Info: DialogOptions) -> { Dismiss: (self: any) -> (), Destroy: (self: any) -> () },
     SetTitle: (self: Window, Title: string) -> (),
     SetFooter: (self: Window, Footer: string) -> (),
@@ -515,7 +555,10 @@ export type Library = {
     SetNotifySide: (self: Library, Side: string) -> (),
     SetWatermark: (self: Library, Text: string) -> (),
     SetWatermarkVisibility: (self: Library, Visible: boolean) -> (),
+    AddDraggableLabel: (self: Library, Idx: string | DraggableLabelOptions, Info: DraggableLabelOptions?) -> DraggableLabel,
     SetFloatingToggleVisible: (self: Library, Visible: boolean) -> (),
+    SetGlow: (self: Library, Enabled: boolean) -> (),
+    SetHoverOutline: (self: Library, Enabled: boolean) -> (),
     SetDPIScale: (self: Library, Scale: number) -> (),
     SetCornerRadius: (self: Library, Radius: number) -> (),
     SetBlur: (self: Library, Enabled: boolean, Strength: string?) -> (),

@@ -2,6 +2,25 @@
 
 All notable changes to **Pluto Library** will be documented in this file.
 
+## [1.4.0] - 2026-12-20
+
+### Added
+- **Smooth Curved Accent Underline**: Procedural organic curved accent stroke rendered under Groupbox titles, Nested Groupboxes, Toggle Settings popovers, and DraggableLabel headers.
+- **Toggle Settings Popover (`Toggle:AddSetting`) & Nested Toggle Tree**: Attach a sticky frosted settings popover to any toggle via `:AddSetting()`, OR call `:AddToggle`, `:AddSlider`, `:AddDropdown`, etc. directly on a toggle to render indented nested controls with sleek vertical + horizontal tree connector lines.
+- **Nested Boxless Groupboxes & Multi-Column Groupboxes**: Call `GroupBox:AddGroupbox({ Name = "..." })` for clean collapsible sections without outer borders, and place Groupboxes across 1/2/3 columns (`Column = 1 | 2 | 3`) with responsive reflow.
+- **Glowing Pull-Up Buttons & Hold Buttons (`HoldDuration` / `AddHoldButton`)**: Buttons softly glow with `AccentColor`, smoothly pull upward `-2px` on hover, and support timed hold-to-confirm progress bars with live countdown.
+- **DraggableLabel HUD (`Library:AddDraggableLabel`)**: Upgraded, larger multi-stat frosted draggable HUD card with live stat chips (`AddItem`/`UpdateItem`), lock/collapse toggle, glow, and DPI scaling.
+- **Inline Clickable Slider Input Pill**: Tap or click any slider's value pill on PC or Mobile to type exact numbers with bouncy animation.
+- **Built-In Settings Tab (`Window:AddSettingsTab`)**: One-line ready-to-use Settings tab with built-in Quick Themes (or external `ThemeManager`/`SaveManager` integration), Blur, Glow, Hover Outline, Page Strip Style, DPI Scale, and Hold-to-Unload.
+- **Global Search Results Popover**: Typing in Search filters the page AND shows a click-to-jump global results popover across all Tabs & Pages with breadcrumb paths.
+- **Ambient Glow (`Library:SetGlow`) & Hover Outline Option (`Library:SetHoverOutline`, default `false`)**.
+
+### Fixed
+- **Expanded Dropdown Grid Modal Layout**: Dynamically recalculates responsive 3/2/1-column `CellSize` from live `AbsoluteSize / DPIScale` so tiles never clip or wrap unevenly.
+- **Full DPI Scaling Across All Overlays**: Attached DPI scaling to Dropdowns, Dropdown Modals, ColorPickers, Profile Popover, Toggle Settings Popover, Search Results, Dialogs, Tooltips, Notifications, Watermark, Keybind HUD, DraggableLabels, and Floating Orb.
+- **Mobile Resize Limits**: Removed restrictive minimum/maximum size clamps (`280x200` min up to full scaled viewport max).
+- **Page Strip Visual Depth**: Removed harsh card outlines, added layered drop-shadow depth, and added a sleek horizontal accent gradient sweep + bottom pill on the selected page.
+
 ## [1.3.0] - 2026-12-20
 
 ### Added
