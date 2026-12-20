@@ -20,7 +20,9 @@ local Window = Library:CreateWindow({
     NotifySide = "Right",
     ToggleKeybind = Enum.KeyCode.RightControl,
     Blur = true,
-    BlurStrength = "Medium",
+    BlurStrength = "Heavy",
+    BlurIntensity = 75,
+    PageStyle = "Default", -- "Default" | "IconOnly" | "TextOnly"
     Loading = {
         Enabled = true,
         Title = "Pluto",
@@ -71,12 +73,12 @@ local ConfigsTab = Window:AddTab({ Name = "Configs", Icon = "folder", Section = 
 local ThemesTab = Window:AddTab({ Name = "Themes", Icon = "palette", Section = "System" })
 local SettingsTab = Window:AddTab({ Name = "Settings", Icon = "settings", Section = "System" })
 
---// Category Strip inside Modules Tab \\--
-local CombatCat = ModulesTab:AddCategory({ Name = "Combat", Icon = "skull", ModuleCount = 26 })
-local MovementCat = ModulesTab:AddCategory({ Name = "Movement", Icon = "rocket", ModuleCount = 24 })
-local PlayerCat = ModulesTab:AddCategory({ Name = "Player", Icon = "user", ModuleCount = 16 })
-local RenderCat = ModulesTab:AddCategory({ Name = "Render", Icon = "camera", ModuleCount = 20 })
-local MiscCat = ModulesTab:AddCategory({ Name = "Misc", Icon = "box", ModuleCount = 22 })
+--// Page Strip inside Modules Tab (AddPage — horizontally scrollable with Default / IconOnly / TextOnly variants) \\--
+local CombatCat = ModulesTab:AddPage({ Name = "Combat", Icon = "skull", ModuleCount = 26 })
+local MovementCat = ModulesTab:AddPage({ Name = "Movement", Icon = "rocket", ModuleCount = 24 })
+local PlayerCat = ModulesTab:AddPage({ Name = "Player", Icon = "user", ModuleCount = 16 })
+local RenderCat = ModulesTab:AddPage({ Name = "Render", Icon = "camera", ModuleCount = 20 })
+local MiscCat = ModulesTab:AddPage({ Name = "Misc", Icon = "box", ModuleCount = 22 })
 
 --// Combat Category: 3-Column Expandable Module Grid \\--
 -- Column 1
@@ -375,6 +377,16 @@ MenuGroup:AddToggle("WatermarkToggle", {
     Callback = function(Value)
         Library:SetWatermark("Pluto Library  |  v1.0.0")
         Library:SetWatermarkVisibility(Value)
+    end,
+})
+
+MenuGroup:AddDropdown("PageStyleSelect", {
+    Text = "Page Strip Style",
+    Description = "Switch top page strip between full cards, icons only, or text pills.",
+    Values = { "Default", "IconOnly", "TextOnly" },
+    Default = "Default",
+    Callback = function(Value)
+        Window:SetPageStyle(Value)
     end,
 })
 

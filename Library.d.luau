@@ -74,6 +74,8 @@ export type WindowOptions = {
     BackgroundImage: (string | number)?,
     Blur: boolean?,
     BlurStrength: ("Light" | "Medium" | "Heavy" | string)?,
+    BlurIntensity: number?,
+    PageStyle: ("Default" | "IconOnly" | "TextOnly" | string)?,
     Loading: LoadingOptions?,
     Profile: WindowProfileOptions?,
 }
@@ -87,6 +89,8 @@ export type TabOptions = {
     Badge: (string | number)?,
     AutoBadge: boolean?,
     SubTabs: boolean?,
+    Pages: boolean?,
+    PageStyle: ("Default" | "IconOnly" | "TextOnly" | string)?,
 }
 
 export type CategoryOptions = {
@@ -451,8 +455,10 @@ export type Tab = Page & {
     ActiveSubTab: SubTab?,
     Show: (self: Tab) -> (),
     SetBadge: (self: Tab, Val: (string | number)?) -> (),
+    AddPage: (self: Tab, NameOrInfo: string | CategoryOptions, Icon: (string | number)?, Subtitle: string?) -> SubTab,
     AddSubTab: (self: Tab, NameOrInfo: string | CategoryOptions, Icon: (string | number)?, Subtitle: string?) -> SubTab,
     AddCategory: (self: Tab, NameOrInfo: string | CategoryOptions, Icon: (string | number)?, Subtitle: string?) -> SubTab,
+    SetPageStyle: (self: Tab, Style: "Default" | "IconOnly" | "TextOnly" | string) -> (),
 }
 
 export type Window = {
@@ -464,7 +470,9 @@ export type Window = {
     AddDialog: (self: Window, Idx: string, Info: DialogOptions) -> { Dismiss: (self: any) -> (), Destroy: (self: any) -> () },
     SetTitle: (self: Window, Title: string) -> (),
     SetFooter: (self: Window, Footer: string) -> (),
-    SetProfile: (self: Window, Profile: WindowProfileOptions) -> (),
+    SetProfile: (self: Window, Profile: WindowProfileOptions & { Anonymous: boolean? }) -> (),
+    SetAnonymous: (self: Window, Enabled: boolean) -> (),
+    SetPageStyle: (self: Window, Style: "Default" | "IconOnly" | "TextOnly" | string) -> (),
     SetBackgroundImage: (self: Window, Image: string | number) -> (),
 }
 
@@ -502,6 +510,7 @@ export type Library = {
     SetCornerRadius: (self: Library, Radius: number) -> (),
     SetBlur: (self: Library, Enabled: boolean, Strength: string?) -> (),
     SetBlurStrength: (self: Library, Strength: string) -> (),
+    SetBlurIntensity: (self: Library, Intensity: number) -> (),
     IsUIBlurSupported: (self: Library) -> boolean,
     SetFont: (self: Library, FontFace: Enum.Font | Font) -> (),
     SetBackgroundImage: (self: Library, Image: string | number) -> (),

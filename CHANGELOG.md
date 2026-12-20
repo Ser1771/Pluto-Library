@@ -2,6 +2,20 @@
 
 All notable changes to **Pluto Library** will be documented in this file.
 
+## [1.2.0] - 2026-12-20
+
+### Added
+- **Collapsible Search Circle**: Search collapses into a sleek circular icon button in the TopBar when unused and smoothly expands into a pill search bar when clicked.
+- **Top-Right Player Avatar Quick-Menu**: Moved player profile out of the bottom-left sidebar into a circular avatar button right next to Search; clicking opens a frosted quick-settings popover with **Anonymous Mode** (hides avatar/name/UID), **Window Blur** toggle, **Blur Intensity** slider, and **Hide Menu**.
+- **`Tab:AddPage` + Page Strip Variants & Horizontal Scroll**: Moved page strip higher with smooth horizontal scrolling + auto scroll arrows (`‹` / `›`) so cards never truncate, plus `"Default"`, `"IconOnly"`, and `"TextOnly"` styles (`Tab:SetPageStyle` / `Window:SetPageStyle`).
+- **Blur Intensity Slider (`0%–100%`)**: Controls `UIBlur.Transparency`, `Strength`, glass translucency, and dual-pass heavy frosted blur at high intensities (`Library:SetBlurIntensity`).
+- **Window Edge Resizing + Auto-Hiding Corner Grip**: Resize from Right, Bottom, Left edges (with subtle hover/drag glow strip) or bottom-right corner grip which auto-fades out when idle.
+
+### Fixed
+- **Full Theme Switching Bug (`ColorPicker:SetValue`)**: Fixed `ColorPicker:SetValue` failing when `ThemeManager` passed `Color3` values (previously leaving themes like Sakura half-applied). All 26 themes now smoothly animate every element across the entire window.
+- **Borderless Chrome**: Removed harsh divider lines between TopBar/Main and Sidebar/Main for a cleaner seamless look.
+- **Dropdown Blur Readability**: Gave dropdown popovers a high-contrast dark frosted surface (`0.03–0.05` opacity) so items remain razor-sharp even with heavy `UIBlur` enabled.
+
 ## [1.1.0] - 2026-12-20
 
 ### Added

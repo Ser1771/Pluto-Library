@@ -876,9 +876,24 @@ function ThemeManager:CreateThemeManager(Themesbox: any)
             end,
         })
 
+        if ThemeManager.Library.SetBlurIntensity then
+            Themesbox:AddSlider("ThemeManager_BlurIntensity", {
+                Text = "Blur Intensity",
+                Description = "Adjusts UIBlur strength, transparency & dual-pass frosted depth.",
+                Default = ThemeManager.Library.BlurIntensity or 65,
+                Min = 0,
+                Max = 100,
+                Rounding = 0,
+                Suffix = "%",
+                Callback = function(Value)
+                    ThemeManager.Library:SetBlurIntensity(Value)
+                end,
+            })
+        end
+
         Themesbox:AddDropdown("ThemeManager_BlurStrength", {
-            Text = "Blur Strength",
-            Default = ThemeManager.Library.BlurStrength or "Medium",
+            Text = "Blur Preset",
+            Default = ThemeManager.Library.BlurStrength or "Heavy",
             Values = { "Light", "Medium", "Heavy" },
             AllowNull = false,
             Multi = false,
