@@ -303,15 +303,23 @@ AuraParent:AddDropdown("Aura_Shape", {
     Values = { "Smooth", "Dashed", "Hexagon" },
 })
 
--- Nested Groupbox (recessed collapsible inner card inside a parent groupbox)
+-- Nested Groupbox (Default: Clean boxless collapsible section with hairline header)
 local NestedGroup = Col1Box:AddGroupbox({
-    Name = "Advanced Filters",
-    Description = "Inner collapsible card inside Hub Overview.",
-    IconName = "shield",
+    Name = "Quick Filters",
     Collapsed = false,
 })
 NestedGroup:AddCheckbox("Filter_Friends", { Text = "Ignore Friends", Default = true })
 NestedGroup:AddCheckbox("Filter_Team", { Text = "Ignore Teammates", Default = false })
+
+-- Drawn Nested Groupbox (Inner card variant with no description clutter)
+local DrawnNested = Col1Box:AddDrawnGroupbox({
+    Name = "Safety Rules",
+    IconName = "shield",
+    Variant = "Compact",
+    Collapsed = false,
+})
+DrawnNested:AddToggle("Safe_WallCheck", { Text = "Line of Sight", Default = true })
+DrawnNested:AddToggle("Safe_VisibleOnly", { Text = "Visible Targets Only", Default = false })
 
 -- Column 2: Dependency Box + Glowing Pull-Up & Hold Buttons
 local Col2Box = ShowcaseTab:AddGroupbox({
@@ -401,7 +409,7 @@ local SessionHUD = Library:AddDraggableLabel("SessionStats", {
     Title = "Pluto Monitor",
     Badge = "LIVE",
     Icon = "sparkles",
-    Text = "Drag anywhere on screen or collapse via the chevron.",
+    Text = "Drag anywhere, or drag the Left/Right/Bottom edges & corner to resize (double-tap bottom edge to reset).",
     Position = UDim2.fromOffset(20, 20),
     Visible = false,
     Items = {

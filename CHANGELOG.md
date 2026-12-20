@@ -2,6 +2,16 @@
 
 All notable changes to **Pluto Library** will be documented in this file.
 
+## [1.4.2] - 2026-12-20
+
+### Added
+- **DraggableLabel Edge & Corner Resizing**: Drag the Right, Left, Bottom edges or Bottom-Right corner of any `Library:AddDraggableLabel` HUD card to resize (touch + mouse, DPI-aware, wrapping stat chips, accent hover bars, double-tap bottom/corner to reset auto-height, lock indicator & `SetSize`/`ResetSize`/`SetResizable`).
+- **Boxless Nested Groupbox & Compact Drawn Variant**: `GroupBox:AddGroupbox()` now defaults to a clean boxless collapsible section (title + fading hairline rule, no box). Pass `Boxed = true` / `Variant = "Compact"` (or call `GroupBox:AddDrawnGroupbox()`) for a drawn inner groupbox card with no description clutter.
+
+### Fixed
+- **Toggle Child Nested Tree Leftover Line**: Dynamically sizes `TrunkLine` to terminate flush with the exact bottom edge of the last visible child's horizontal branch tick (zero leftover hanging line, auto-updates on visibility/layout changes).
+- **Page Card Depth Shadow Rendering**: Moved `AmbientShadow` and `DepthShadow` out of `CatCard` into a sibling `CardSlot` wrapper so drop shadows genuinely render underneath the page card under `ZIndexBehavior.Sibling`, plus added a subtle top bevel sheen and smooth hover/select elevation lift.
+
 ## [1.4.1] - 2026-12-20
 
 ### Fixed
