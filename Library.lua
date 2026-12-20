@@ -1628,43 +1628,135 @@ New("UISizeConstraint", { MaxSize = Vector2.new(260, 200), Parent = TooltipLabel
 
 local ActiveTooltipData: any = nil
 
+local function HideActiveTooltip()
+    ActiveTooltipData = nil
+    if TooltipFrame then
+        TooltipFrame.Visible = false
+    end
+end
+
+local function PositionTooltipAtMouse()
+    local Pos = UserInputService:GetMouseLocation()
+    local View = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
+    local Size = TooltipFrame.AbsoluteSize
+    local X = math.clamp(Pos.X + 14, 8, math.max(8, View.X - Size.X - 8))
+    local Y = math.clamp(Pos.Y + 14, 8, math.max(8, View.Y - Size.Y - 8))
+    TooltipFrame.Position = UDim2.fromOffset(X, Y)
+end
+
+local function IsTooltipTargetStillHovered(Target: GuiObject?): boolean
+    if Library.Unloaded or not Target or not Target.Parent or not Target:IsDescendantOf(ScreenGui) then
+        return false
+    end
+    if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then
+        return false
+    end
+
+    local Pos = UserInputService:GetMouseLocation()
+    local Inset = GuiService:GetGuiInset()
+    local MousePos = Vector2.new(Pos.X, Pos.Y - Inset.Y)
+
+    local TPos = Target.AbsolutePosition
+    local TSize = Target.AbsoluteSize
+    if TSize.X <= 0 or TSize.Y <= 0 then
+        return false
+    end
+    if MousePos.X < TPos.X - 2 or MousePos.X > TPos.X + TSize.X + 2 or MousePos.Y < TPos.Y - 2 or MousePos.Y > TPos.Y + TSize.Y + 2 then
+        return false
+    end
+
+    -- Walk ancestors: ensure none are hidden, and if clipped (e.g. ScrollingFrame), mouse is within the clip viewport too
+    local Cur: Instance? = Target
+    while Cur and Cur ~= ScreenGui do
+        if Cur:IsA("GuiObject") then
+            if not Cur.Visible then
+                return false
+            end
+            if Cur ~= Target and Cur.ClipsDescendants then
+                local CPos = Cur.AbsolutePosition
+                local CSize = Cur.AbsoluteSize
+                if MousePos.X < CPos.X or MousePos.X > CPos.X + CSize.X or MousePos.Y < CPos.Y or MousePos.Y > CPos.Y + CSize.Y then
+                    return false
+                end
+            end
+        end
+        Cur = Cur.Parent
+    end
+    return true
+end
+
 function Library:AddTooltip(InfoStr: string?, DisabledInfoStr: string?, HoverInstance: GuiObject)
     local Data = {
         Text = InfoStr,
         DisabledText = DisabledInfoStr,
         Disabled = false,
         Destroyed = false,
+        HoverInstance = HoverInstance,
     }
 
+    local function Hide()
+        if ActiveTooltipData == Data then
+            HideActiveTooltip()
+        end
+    end
+
     local function Show()
-        if Data.Destroyed then
+        if Data.Destroyed or Library.Unloaded then
+            return
+        end
+        -- Ignore mobile/touch ghost hover triggers (touch fires MouseEnter without MouseLeave!)
+        local LastInput = UserInputService:GetLastInputType()
+        if LastInput == Enum.UserInputType.Touch or (UserInputService.TouchEnabled and not UserInputService.MouseEnabled) then
             return
         end
         local Msg = if Data.Disabled and Data.DisabledText then Data.DisabledText else Data.Text
         if not Msg or Msg == "" then
+            Hide()
+            return
+        end
+        if not IsTooltipTargetStillHovered(HoverInstance) then
             return
         end
         ActiveTooltipData = Data
         TooltipLabel.Text = Msg
+        PositionTooltipAtMouse()
         TooltipFrame.Visible = true
+        task.defer(function()
+            if ActiveTooltipData == Data and TooltipFrame.Visible then
+                PositionTooltipAtMouse()
+            end
+        end)
     end
 
-    local function Hide()
-        if ActiveTooltipData == Data then
-            ActiveTooltipData = nil
-            TooltipFrame.Visible = false
-        end
-    end
-
-    local c1 = HoverInstance.MouseEnter:Connect(Show)
-    local c2 = HoverInstance.MouseLeave:Connect(Hide)
+    local Conns: { RBXScriptConnection } = {
+        HoverInstance.MouseEnter:Connect(Show),
+        HoverInstance.MouseLeave:Connect(Hide),
+        HoverInstance.Destroying:Connect(Hide),
+        HoverInstance.AncestryChanged:Connect(function()
+            if not HoverInstance:IsDescendantOf(ScreenGui) then
+                Hide()
+            end
+        end),
+        HoverInstance:GetPropertyChangedSignal("Visible"):Connect(function()
+            if not HoverInstance.Visible then
+                Hide()
+            end
+        end),
+        HoverInstance.InputBegan:Connect(function(Input)
+            if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                Hide()
+            end
+        end),
+    }
     table.insert(Tooltips, Data)
 
     function Data:Destroy()
         Data.Destroyed = true
         Hide()
-        c1:Disconnect()
-        c2:Disconnect()
+        for _, c in Conns do
+            c:Disconnect()
+        end
+        table.clear(Conns)
     end
 
     return Data
@@ -1672,12 +1764,29 @@ end
 
 Library:GiveSignal(UserInputService.InputChanged:Connect(function(Input)
     if TooltipFrame.Visible and Input.UserInputType == Enum.UserInputType.MouseMovement then
-        local Pos = UserInputService:GetMouseLocation()
-        local View = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
-        local Size = TooltipFrame.AbsoluteSize
-        local X = math.clamp(Pos.X + 14, 8, math.max(8, View.X - Size.X - 8))
-        local Y = math.clamp(Pos.Y + 14, 8, math.max(8, View.Y - Size.Y - 8))
-        TooltipFrame.Position = UDim2.fromOffset(X, Y)
+        if not ActiveTooltipData or ActiveTooltipData.Destroyed or not IsTooltipTargetStillHovered(ActiveTooltipData.HoverInstance) then
+            HideActiveTooltip()
+        else
+            PositionTooltipAtMouse()
+        end
+    end
+end))
+
+Library:GiveSignal(UserInputService.WindowFocusReleased:Connect(HideActiveTooltip))
+
+-- Real-time safety guard: guarantees tooltips NEVER stay stuck if a tab/popover/scroll hides or moves the hovered element
+Library:GiveSignal(RunService.RenderStepped:Connect(function()
+    if not TooltipFrame.Visible then
+        return
+    end
+    local Data = ActiveTooltipData
+    if not Data or Data.Destroyed then
+        HideActiveTooltip()
+        return
+    end
+    local Msg = if Data.Disabled and Data.DisabledText then Data.DisabledText else Data.Text
+    if not Msg or Msg == "" or not IsTooltipTargetStillHovered(Data.HoverInstance) then
+        HideActiveTooltip()
     end
 end))
 
@@ -10197,6 +10306,7 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
         Library.Toggled = Target
         SetActivePopover(nil)
         CloseSearchResults()
+        HideActiveTooltip()
 
         if Target then
             MainFrame.Visible = true

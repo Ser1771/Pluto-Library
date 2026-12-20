@@ -2,6 +2,11 @@
 
 All notable changes to **Pluto Library** will be documented in this file.
 
+## [1.4.3] - 2026-12-20
+
+### Fixed
+- **Stuck Tooltips (PC & Mobile)**: Rebuilt tooltip lifecycle in `Library:AddTooltip` with live bounds + ancestor visibility/clip-rect verification, click/destroy/ancestry/window-blur dismissal, menu-toggle cleanup, immediate cursor positioning, and touch ghost-hover filtering so tooltips can never remain stuck on screen.
+
 ## [1.4.2] - 2026-12-20
 
 ### Added
