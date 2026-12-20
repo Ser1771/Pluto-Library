@@ -148,7 +148,14 @@ AutoEquip:AddDropdown("AutoEquip_Priority", {
     Text = "Priority Mode",
     Description = "Gear evaluation focus based on stat modifiers.",
     Placeholder = "Select Mode",
-    Values = { "Protection", "Durability", "Speed", "Balanced" },
+    Searchable = true,
+    Expandable = true,
+    Values = {
+        { Icon = "shield", Value = "protection", Display = "Protection" },
+        { Icon = "box", Value = "durability", Display = "Durability" },
+        { Icon = "rocket", Value = "speed", Display = "Mobility & Speed" },
+        { Icon = "sparkles", Value = "Balanced" }, -- No Display -> automatically shows Value ("Balanced")
+    },
 })
 AutoEquip:AddKeyPicker("AutoEquip_Keybind", {
     Text = "Keybind",
@@ -321,9 +328,19 @@ ShopLeft:AddToggle("AutoRestock", {
 })
 ShopLeft:AddDropdown("RestockItems", {
     Text = "Tracked Items",
-    Values = { "Health Potion", "Golden Apple", "Arrows", "Blocks" },
+    Description = "Click the expand icon in the dropdown to open the Icon Grid Modal.",
+    Searchable = true,
+    Expandable = true,
+    Values = {
+        { Icon = "sparkles", Value = "health_potion", Display = "Health Potion" },
+        { Icon = "shield", Value = "golden_apple", Display = "Golden Apple" },
+        { Icon = "swords", Value = "arrows", Display = "Arrows" },
+        { Icon = "box", Value = "blocks", Display = "Building Blocks" },
+        { Icon = "rocket", Value = "ender_pearl", Display = "Warp Orb" },
+        { Icon = "eye", Value = "night_vision", Display = "Night Vision" },
+    },
     Multi = true,
-    Default = { "Health Potion" },
+    Default = { "health_potion" },
 })
 ShopLeft:AddButton({
     Text = "Run Restock Now",
@@ -367,6 +384,15 @@ MenuGroup:AddToggle("KeybindHudToggle", {
         if Library.KeybindFrame then
             Library.KeybindFrame.Visible = Value
         end
+    end,
+})
+
+MenuGroup:AddToggle("FloatingOrbToggle", {
+    Text = "Floating Toggle Orb",
+    Description = "Show the draggable edge-snapping circular toggle button on PC & Mobile.",
+    Default = true,
+    Callback = function(Value)
+        Library:SetFloatingToggleVisible(Value)
     end,
 })
 

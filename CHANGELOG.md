@@ -2,6 +2,18 @@
 
 All notable changes to **Pluto Library** will be documented in this file.
 
+## [1.3.0] - 2026-12-20
+
+### Added
+- **iPhone / macOS Control Center Capsule Sliders**: Thick full-pill track with vibrant accent gradient fill, embedded circular white thumb, bouncy `Back.Out` animations, and subtle vertical swell while dragging.
+- **Floating Circular Toggle Orb (PC & Mobile)**: Frosted glass circle with accent emblem, live status dot, smooth dragging, bouncy tap feedback, and automatic bouncy edge-snapping to the nearest left/right screen edge (`ShowFloatingToggle`, `Library:SetFloatingToggleVisible`).
+- **Dropdown Rework**:
+  - **Sticky Attachment**: Dropdown list locks dynamically to the dropdown button frame every render step so scrolling/dragging never detaches it.
+  - **Icon Values**: Supports `Values = { { Icon = "...", Value = "...", Display = "..." } }` (falls back to `Value` when `Display` is omitted) alongside plain strings.
+  - **Expandable Grid Modal**: Built-in expand button (`maximize-2`) opens a centered frosted Grid Modal with live search, **Select All**, **Unselect All / Clear**, selection counter, and responsive icon tile cards.
+- **Refined UI Gradients**: Added subtle theme-reactive depth gradients on `MainFrame`, `Sidebar`, slider fills, and floating toggle orb.
+- **Clean Chevron-Only Page Scroll Navigation**: Replaced boxed scroll buttons with clean borderless `chevron-left` / `chevron-right` icons with bouncy hover feedback.
+
 ## [1.2.0] - 2026-12-20
 
 ### Added

@@ -70,6 +70,7 @@ export type WindowOptions = {
     Font: (Enum.Font | Font)?,
     ToggleKeybind: Enum.KeyCode?,
     ShowMobileButtons: boolean?,
+    ShowFloatingToggle: boolean?,
     ForceMobileButtons: boolean?,
     BackgroundImage: (string | number)?,
     Blur: boolean?,
@@ -158,15 +159,22 @@ export type SliderOptions = {
     Changed: ((Value: number) -> ())?,
 }
 
+export type DropdownValueItem = string | number | {
+    Icon: (string | number)?,
+    Value: any,
+    Display: string?,
+}
+
 export type DropdownOptions = {
     Text: string?,
     Description: string?,
     Placeholder: string?,
-    Values: { any }?,
+    Values: { DropdownValueItem }?,
     DisabledValues: { any }?,
     Default: any?,
     Multi: boolean?,
     Searchable: boolean?,
+    Expandable: boolean?,
     MaxVisibleDropdownItems: number?,
     SpecialType: ("Player" | "Team")?,
     ExcludeLocalPlayer: boolean?,
@@ -334,6 +342,7 @@ export type Dropdown = {
     SetDisabled: (self: Dropdown, Disabled: boolean) -> (),
     SetVisible: (self: Dropdown, Visible: boolean) -> (),
     SetText: (self: Dropdown, Text: string) -> (),
+    OpenModal: (self: Dropdown) -> (),
     OnChanged: (self: Dropdown, Func: (Value: any) -> ()) -> (),
     Destroy: (self: Dropdown) -> (),
 }
@@ -506,6 +515,7 @@ export type Library = {
     SetNotifySide: (self: Library, Side: string) -> (),
     SetWatermark: (self: Library, Text: string) -> (),
     SetWatermarkVisibility: (self: Library, Visible: boolean) -> (),
+    SetFloatingToggleVisible: (self: Library, Visible: boolean) -> (),
     SetDPIScale: (self: Library, Scale: number) -> (),
     SetCornerRadius: (self: Library, Radius: number) -> (),
     SetBlur: (self: Library, Enabled: boolean, Strength: string?) -> (),
