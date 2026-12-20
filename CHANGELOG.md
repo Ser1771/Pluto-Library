@@ -2,6 +2,14 @@
 
 All notable changes to **Pluto Library** will be documented in this file.
 
+## [1.4.1] - 2026-12-20
+
+### Fixed
+- **Dropdown Inside Toggle Settings Popup**: Replaced single `ActivePopover` with a nested `PopoverStack` so opening Dropdowns, ColorPickers, or Keybind menus inside `Toggle:AddSetting()` keeps the parent Settings popup open and layers child popovers cleanly on top.
+- **Nested Toggle Tree Runtime Error**: Fixed `attempt to index nil with 'Elements'` in `EnsureNestedTreeContainer._OnElementAdded` when adding child controls directly to a toggle (`Toggle:AddToggle`, `Toggle:AddSlider`, etc.).
+- **Curved Underline Scope**: Moved the smooth curved accent underline exclusively under the Window title (`BrandTitle`) and removed it from Groupbox, Nested Groupbox, Toggle Settings, and DraggableLabel headers.
+- **Drawn Nested Groupbox**: Rebuilt `GroupBox:AddGroupbox()` as a properly drawn, recessed collapsible inner card (rounded corners, subtle border, optional icon/description, divider, and padded body) nested inside its parent groupbox.
+
 ## [1.4.0] - 2026-12-20
 
 ### Added

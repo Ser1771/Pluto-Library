@@ -1532,13 +1532,67 @@ local Overlay = New("Frame", {
 })
 Library.Overlay = Overlay
 
--- Global Popover Tracker (closes open dropdown/colorpicker/context menus cleanly)
-local ActivePopover: { Close: () -> (), Frame: GuiObject }? = nil
-local function SetActivePopover(Popover: { Close: () -> (), Frame: GuiObject }?)
-    if ActivePopover and ActivePopover ~= Popover then
-        pcall(ActivePopover.Close)
+-- Global Popover Stack (supports nested popovers, e.g., Dropdown / ColorPicker inside Toggle:AddSetting()!)
+local PopoverStack: { { Close: () -> (), Frame: GuiObject, Anchor: GuiObject? } } = {}
+
+local function SetActivePopover(Popover: { Close: () -> (), Frame: GuiObject, Anchor: GuiObject? }?, CloseOnlyFrame: GuiObject?)
+    if Popover == nil then
+        if CloseOnlyFrame then
+            -- Close that specific popover and any child popovers stacked above it, keeping parent popovers open!
+            local FoundIdx: number? = nil
+            for i = #PopoverStack, 1, -1 do
+                if PopoverStack[i].Frame == CloseOnlyFrame then
+                    FoundIdx = i
+                    break
+                end
+            end
+            if FoundIdx then
+                for i = #PopoverStack, FoundIdx, -1 do
+                    local Entry = PopoverStack[i]
+                    table.remove(PopoverStack, i)
+                    pcall(Entry.Close)
+                end
+            end
+        else
+            for i = #PopoverStack, 1, -1 do
+                local Entry = PopoverStack[i]
+                table.remove(PopoverStack, i)
+                pcall(Entry.Close)
+            end
+        end
+        return
     end
-    ActivePopover = Popover
+
+    -- Keep any existing ancestor popovers that contain this new popover's Anchor!
+    local Anchor = Popover.Anchor
+    for i = #PopoverStack, 1, -1 do
+        local Existing = PopoverStack[i]
+        if Existing == Popover then
+            return
+        end
+        local IsAncestor = Anchor ~= nil and Existing.Frame and Existing.Frame.Parent ~= nil and Anchor:IsDescendantOf(Existing.Frame)
+        if IsAncestor then
+            break
+        else
+            table.remove(PopoverStack, i)
+            pcall(Existing.Close)
+        end
+    end
+
+    -- Lift nested child popover ZIndex cleanly above its parent popover
+    local TopZ = if #PopoverStack > 0 and PopoverStack[#PopoverStack].Frame then PopoverStack[#PopoverStack].Frame.ZIndex else 145
+    local BaseZ = math.max(155 + #PopoverStack * 20, TopZ + 10)
+    if Popover.Frame and Popover.Frame.ZIndex < BaseZ then
+        local Delta = BaseZ - Popover.Frame.ZIndex
+        Popover.Frame.ZIndex = BaseZ
+        for _, Desc in Popover.Frame:GetDescendants() do
+            if Desc:IsA("GuiObject") then
+                Desc.ZIndex += Delta
+            end
+        end
+    end
+
+    table.insert(PopoverStack, Popover)
 end
 
 --// Tooltip System \\--
@@ -1986,7 +2040,7 @@ function Library:AddDraggableLabel(Idx: string, Info: { [string]: any }?)
     })
     New("UIListLayout", { Padding = UDim.new(0, 8), Parent = Frame })
 
-    -- Header Row (Icon + Title + Curved Underline + Badge + Collapse Chevron)
+    -- Header Row (Icon + Title + Badge + Collapse Chevron)
     local HeaderWrap = New("Frame", {
         AutomaticSize = Enum.AutomaticSize.XY,
         BackgroundTransparency = 1,
@@ -2078,8 +2132,6 @@ function Library:AddDraggableLabel(Idx: string, Info: { [string]: any }?)
         ZIndex = 58,
         Parent = TopRow,
     }, true)
-
-    CreateCurvedUnderline(HeaderWrap, 86, 2)
 
     -- Body Container (Primary text + Stat Chips)
     local BodyWrap = New("Frame", {
@@ -2605,30 +2657,41 @@ local function PositionPopoverNear(Popover: GuiObject, Anchor: GuiObject, Prefer
     Popover.Position = UDim2.fromOffset(X, Y)
 end
 
--- Close popover on outside click
+-- Close topmost popovers on outside click (preserves parent popover when clicking inside it or a child popover!)
 Library:GiveSignal(UserInputService.InputBegan:Connect(function(Input)
-    if not ActivePopover then
+    if #PopoverStack == 0 then
         return
     end
     if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
         local Pos = UserInputService:GetMouseLocation()
         local Inset = GuiService:GetGuiInset()
         local MousePos = Vector2.new(Pos.X, Pos.Y - Inset.Y)
-        local Frame = ActivePopover.Frame
-        if Frame and Frame.Parent then
-            local FPos = Frame.AbsolutePosition
-            local FSize = Frame.AbsoluteSize
-            local Inside = MousePos.X >= FPos.X and MousePos.X <= FPos.X + FSize.X and MousePos.Y >= FPos.Y and MousePos.Y <= FPos.Y + FSize.Y
-            if not Inside then
-                task.defer(function()
-                    if ActivePopover and ActivePopover.Frame == Frame then
-                        SetActivePopover(nil)
-                    end
-                end)
+
+        local function IsInsideFrame(F: GuiObject?): boolean
+            if not (F and F.Parent) then
+                return false
             end
-        else
-            SetActivePopover(nil)
+            local FPos = F.AbsolutePosition
+            local FSize = F.AbsoluteSize
+            return MousePos.X >= FPos.X and MousePos.X <= FPos.X + FSize.X and MousePos.Y >= FPos.Y and MousePos.Y <= FPos.Y + FSize.Y
         end
+
+        task.defer(function()
+            for i = #PopoverStack, 1, -1 do
+                local Entry = PopoverStack[i]
+                if not Entry then
+                    continue
+                end
+                if IsInsideFrame(Entry.Frame) then
+                    break
+                end
+                if IsInsideFrame(Entry.Anchor) then
+                    break
+                end
+                table.remove(PopoverStack, i)
+                pcall(Entry.Close)
+            end
+        end)
     end
 end))
 
@@ -2907,6 +2970,7 @@ local function OpenColorPickerPopover(ColorPicker: any, Anchor: GuiObject)
 
     SetActivePopover({
         Frame = Popover,
+        Anchor = Anchor,
         Close = function()
             for _, c in Conns do
                 c:Disconnect()
@@ -2962,13 +3026,14 @@ local function OpenKeybindModeMenu(KeyPicker: any, Anchor: GuiObject)
             if KeyPicker.Update then
                 KeyPicker:Update()
             end
-            SetActivePopover(nil)
+            SetActivePopover(nil, Menu)
         end)
     end
 
     PositionPopoverNear(Menu, Anchor, false)
     SetActivePopover({
         Frame = Menu,
+        Anchor = Anchor,
         Close = function()
             if Menu and Menu.Parent then
                 Menu:Destroy()
@@ -3336,7 +3401,7 @@ local function CreateColorPickerObject(Idx: string, Info: { [string]: any }, Swa
     function ColorPicker:Destroy()
         ColorPicker.Destroyed = true
         if ColorPicker._Popover and ColorPicker._Popover.Parent then
-            SetActivePopover(nil)
+            SetActivePopover(nil, ColorPicker._Popover)
         end
         Options[Idx] = nil
     end
@@ -3436,7 +3501,7 @@ do
 
         local function OpenSettingsPopover()
             if SettingsObj._OpenPopover and SettingsObj._OpenPopover.Parent then
-                SetActivePopover(nil)
+                SetActivePopover(nil, SettingsObj._OpenPopover)
                 return
             end
 
@@ -3468,29 +3533,26 @@ do
             New("UIListLayout", { Padding = UDim.new(0, 8), Parent = Pop })
 
             if Info.Title then
-                local TitleWrap = New("Frame", {
-                    AutomaticSize = Enum.AutomaticSize.Y,
-                    BackgroundTransparency = 1,
-                    LayoutOrder = 0,
-                    Size = UDim2.new(1, 0, 0, 0),
-                    ZIndex = 166,
-                    Parent = Pop,
-                })
-                New("UIListLayout", { Padding = UDim.new(0, 3), Parent = TitleWrap })
                 New("TextLabel", {
                     AutomaticSize = Enum.AutomaticSize.Y,
                     BackgroundTransparency = 1,
                     FontFace = "FontSemiBold",
-                    LayoutOrder = 1,
+                    LayoutOrder = 0,
                     Size = UDim2.new(1, 0, 0, 16),
                     Text = Info.Title,
                     TextColor3 = "FontColor",
                     TextSize = 12,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     ZIndex = 167,
-                    Parent = TitleWrap,
+                    Parent = Pop,
                 })
-                CreateCurvedUnderline(TitleWrap, 72, 2)
+                New("Frame", {
+                    BackgroundColor3 = "SubtleBorderColor",
+                    LayoutOrder = 1,
+                    Size = UDim2.new(1, 0, 0, 1),
+                    ZIndex = 166,
+                    Parent = Pop,
+                })
             end
 
             StorageHolder.LayoutOrder = 2
@@ -3502,7 +3564,7 @@ do
                     return
                 end
                 if not Library.Toggled then
-                    SetActivePopover(nil)
+                    SetActivePopover(nil, Pop)
                     return
                 end
                 local View = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
@@ -3524,6 +3586,7 @@ do
 
             SetActivePopover({
                 Frame = Pop,
+                Anchor = GearBtn,
                 Close = function()
                     if Conn then
                         Conn:Disconnect()
@@ -3594,7 +3657,8 @@ do
         })
         New("UIListLayout", { Padding = UDim.new(0, 8), Parent = TreeList })
 
-        local Proxy: any = {
+        local Proxy: any
+        Proxy = {
             Container = TreeList,
             Elements = {},
             _OnElementAdded = function()
@@ -5234,7 +5298,7 @@ do
                 return
             end
             if DropdownObj._Popover and DropdownObj._Popover.Parent then
-                SetActivePopover(nil)
+                SetActivePopover(nil, DropdownObj._Popover)
                 return
             end
 
@@ -5380,6 +5444,9 @@ do
                     end
                 end
 
+                local RowZ = Popover.ZIndex + 2
+                local ContentZ = Popover.ZIndex + 3
+
                 for _, Entry in DropdownObj.Values do
                     local Norm = NormalizeItem(Entry)
                     if Norm.IsDivider then
@@ -5389,7 +5456,7 @@ do
                             Text = Norm.Title or "───",
                             TextColor3 = "DimFontColor",
                             TextSize = 10,
-                            ZIndex = 157,
+                            ZIndex = RowZ,
                             Parent = ListScroll,
                         })
                         continue
@@ -5407,7 +5474,7 @@ do
                         BackgroundTransparency = IsSelected and 0 or 1,
                         Size = UDim2.new(1, 0, 0, ItemHeight),
                         Text = "",
-                        ZIndex = 157,
+                        ZIndex = RowZ,
                         Parent = ListScroll,
                     })
                     New("UICorner", { CornerRadius = UDim.new(0, 6), Parent = Row })
@@ -5419,7 +5486,7 @@ do
                             Position = UDim2.new(0, 8, 0.5, 0),
                             Size = UDim2.fromOffset(14, 14),
                             ImageColor3 = IsSelected and "AccentColor" or "MutedFontColor",
-                            ZIndex = 158,
+                            ZIndex = ContentZ,
                             Parent = Row,
                         })
                         LabelOffset = 28
@@ -5435,7 +5502,7 @@ do
                         TextSize = 12,
                         TextTruncate = Enum.TextTruncate.AtEnd,
                         TextXAlignment = Enum.TextXAlignment.Left,
-                        ZIndex = 158,
+                        ZIndex = ContentZ,
                         Parent = Row,
                     })
 
@@ -5445,7 +5512,7 @@ do
                             Position = UDim2.new(1, -8, 0.5, 0),
                             Size = UDim2.fromOffset(12, 12),
                             ImageColor3 = "AccentColor",
-                            ZIndex = 158,
+                            ZIndex = ContentZ,
                             Parent = Row,
                         })
                     end
@@ -5478,7 +5545,7 @@ do
                                 end
                                 DropdownObj:Display()
                                 DropdownObj:RunChanged()
-                                SetActivePopover(nil)
+                                SetActivePopover(nil, Popover)
                             end
                         end)
                     end
@@ -5494,7 +5561,7 @@ do
                     return
                 end
                 if not Library.Toggled or not SelectBtn.Visible then
-                    SetActivePopover(nil)
+                    SetActivePopover(nil, Popover)
                     return
                 end
                 local View = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
@@ -5527,6 +5594,7 @@ do
 
             SetActivePopover({
                 Frame = Popover,
+                Anchor = SelectBtn,
                 Close = function()
                     if StickyConn then
                         StickyConn:Disconnect()
@@ -6094,134 +6162,165 @@ do
         return self:AddButton(Info)
     end
 
-    --// Nested Boxless Groupbox (local nested = GroupBox:AddGroupbox({ Name = "..." })) \\--
-    -- Clean collapsible title with smooth curved accent underline & indented body (no outer card box!)
+    --// Nested Groupbox (Drawn inner groupbox card inside a parent Groupbox: local nested = GroupBox:AddGroupbox()) \\--
     function Funcs:AddGroupbox(InfoOrName: any, CollapsedDefault: boolean?)
         local Info: { [string]: any }
         if typeof(InfoOrName) == "table" then
             Info = InfoOrName
         else
-            Info = { Name = tostring(InfoOrName or "Section"), Collapsed = CollapsedDefault == true }
+            Info = { Name = tostring(InfoOrName or "Groupbox"), Collapsed = CollapsedDefault == true }
         end
 
-        local Wrap = New("Frame", {
-            Name = "NestedGroup_" .. tostring(Info.Name or "Section"),
+        local NameText = tostring(Info.Name or "Groupbox")
+
+        local InnerCard = New("Frame", {
+            Name = "NestedGroupbox_" .. NameText,
             AutomaticSize = Enum.AutomaticSize.Y,
-            BackgroundTransparency = 1,
+            BackgroundColor3 = "BackgroundColor",
+            BackgroundTransparency = 0.22,
             Size = UDim2.new(1, 0, 0, 0),
             Visible = Info.Visible ~= false,
             Parent = self.Container,
         })
-        New("UIListLayout", { Padding = UDim.new(0, 6), Parent = Wrap })
-        New("UIPadding", { PaddingTop = UDim.new(0, 4), Parent = Wrap })
+        New("UICorner", { CornerRadius = UDim.new(0, 8), Parent = InnerCard })
+        New("UIStroke", { Color = "SubtleBorderColor", Thickness = 1, Parent = InnerCard })
+        New("UIListLayout", { Padding = UDim.new(0, 0), Parent = InnerCard })
 
         local HeaderBtn = New("TextButton", {
             AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
             LayoutOrder = 1,
-            Size = UDim2.new(1, 0, 0, 24),
+            Size = UDim2.new(1, 0, 0, 32),
             Text = "",
-            Parent = Wrap,
+            Parent = InnerCard,
+        })
+        New("UIPadding", {
+            PaddingTop = UDim.new(0, 8),
+            PaddingBottom = UDim.new(0, 8),
+            PaddingLeft = UDim.new(0, 10),
+            PaddingRight = UDim.new(0, 10),
+            Parent = HeaderBtn,
         })
 
+        local IconOffset = 0
+        if Info.IconName or Info.Icon then
+            Library:CreateIcon(Info.IconName or Info.Icon, {
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.fromScale(0, 0.5),
+                Size = UDim2.fromOffset(13, 13),
+                ImageColor3 = "AccentColor",
+                Parent = HeaderBtn,
+            })
+            IconOffset = 19
+        end
+
         local TitleStack = New("Frame", {
-            AutomaticSize = Enum.AutomaticSize.XY,
+            AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
-            Size = UDim2.new(1, -24, 0, 0),
+            Position = UDim2.fromOffset(IconOffset, 0),
+            Size = UDim2.new(1, -(IconOffset + 20), 0, 0),
             Parent = HeaderBtn,
         })
         New("UIListLayout", { Padding = UDim.new(0, 2), Parent = TitleStack })
 
-        local TitleRow = New("Frame", {
-            AutomaticSize = Enum.AutomaticSize.XY,
+        New("TextLabel", {
+            AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
-            LayoutOrder = 1,
-            Size = UDim2.new(1, 0, 0, 16),
+            FontFace = "FontSemiBold",
+            Size = UDim2.new(1, 0, 0, 15),
+            Text = NameText,
+            TextColor3 = "FontColor",
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Left,
             Parent = TitleStack,
         })
-        New("UIListLayout", {
-            FillDirection = Enum.FillDirection.Horizontal,
-            VerticalAlignment = Enum.VerticalAlignment.Center,
-            Padding = UDim.new(0, 6),
-            Parent = TitleRow,
-        })
 
-        if Info.IconName or Info.Icon then
-            Library:CreateIcon(Info.IconName or Info.Icon, {
-                LayoutOrder = 1,
-                Size = UDim2.fromOffset(13, 13),
-                ImageColor3 = "AccentColor",
-                Parent = TitleRow,
+        if Info.Description and Info.Description ~= "" then
+            New("TextLabel", {
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = 1,
+                Size = UDim2.new(1, 0, 0, 0),
+                Text = Info.Description,
+                TextColor3 = "MutedFontColor",
+                TextSize = 10,
+                TextWrapped = true,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Parent = TitleStack,
             })
         end
 
-        local NameText = tostring(Info.Name or "Section")
-        New("TextLabel", {
-            AutomaticSize = Enum.AutomaticSize.X,
-            BackgroundTransparency = 1,
-            FontFace = "FontBold",
-            LayoutOrder = 2,
-            Size = UDim2.fromOffset(0, 16),
-            Text = NameText,
-            TextColor3 = "FontColor",
-            TextSize = 13,
-            TextXAlignment = Enum.TextXAlignment.Left,
-            Parent = TitleRow,
-        })
-
-        -- Signature smooth curved accent underline directly under nested group title!
-        local CurveW = math.clamp(#NameText * 7.5, 48, 130)
-        CreateCurvedUnderline(TitleStack, CurveW, 2)
-
         local Chevron = Library:CreateIcon("chevron-down", {
             AnchorPoint = Vector2.new(1, 0.5),
-            Position = UDim2.new(1, -2, 0.5, -2),
-            Size = UDim2.fromOffset(13, 13),
-            ImageColor3 = "MutedFontColor",
+            Position = UDim2.fromScale(1, 0.5),
+            Size = UDim2.fromOffset(12, 12),
+            ImageColor3 = "DimFontColor",
             Rotation = Info.Collapsed and -90 or 0,
+            Visible = Info.DisableCollapsing ~= true,
             Parent = HeaderBtn,
+        })
+
+        local Div = New("Frame", {
+            BackgroundColor3 = "SubtleBorderColor",
+            BackgroundTransparency = 0.35,
+            LayoutOrder = 2,
+            Size = UDim2.new(1, 0, 0, 1),
+            Visible = not (Info.Collapsed == true),
+            Parent = InnerCard,
         })
 
         local Body = New("Frame", {
             AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
-            LayoutOrder = 2,
+            LayoutOrder = 3,
             Size = UDim2.new(1, 0, 0, 0),
             Visible = not (Info.Collapsed == true),
-            Parent = Wrap,
+            Parent = InnerCard,
         })
         New("UIListLayout", { Padding = UDim.new(0, 9), Parent = Body })
-        New("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 2), Parent = Body })
+        New("UIPadding", {
+            PaddingTop = UDim.new(0, 8),
+            PaddingBottom = UDim.new(0, 10),
+            PaddingLeft = UDim.new(0, 10),
+            PaddingRight = UDim.new(0, 10),
+            Parent = Body,
+        })
 
         local NestedObj: any = {
-            Type = "NestedGroupbox",
+            Type = "Groupbox",
+            IsNested = true,
             Name = NameText,
             Collapsed = Info.Collapsed == true,
-            Holder = Wrap,
+            Holder = InnerCard,
             Container = Body,
             Elements = {},
         }
 
         function NestedObj:SetCollapsed(Collapsed: boolean)
+            if Info.DisableCollapsing == true then
+                return
+            end
             NestedObj.Collapsed = Collapsed == true
+            Div.Visible = not NestedObj.Collapsed
             Body.Visible = not NestedObj.Collapsed
             TweenService:Create(Chevron, Library.BouncyTweenInfo, { Rotation = NestedObj.Collapsed and -90 or 0 }):Play()
         end
 
         function NestedObj:SetVisible(Visible: boolean)
-            Wrap.Visible = Visible == true
+            InnerCard.Visible = Visible == true
         end
 
         function NestedObj:Destroy()
-            Wrap:Destroy()
+            InnerCard:Destroy()
         end
 
-        HeaderBtn.MouseButton1Click:Connect(function()
-            NestedObj:SetCollapsed(not NestedObj.Collapsed)
-        end)
+        if Info.DisableCollapsing ~= true then
+            HeaderBtn.MouseButton1Click:Connect(function()
+                NestedObj:SetCollapsed(not NestedObj.Collapsed)
+            end)
+        end
 
         setmetatable(NestedObj, BaseGroupbox)
-        RegisterElement(self, NestedObj, Wrap, NameText)
+        RegisterElement(self, NestedObj, InnerCard, NameText)
         return NestedObj
     end
 
@@ -6556,19 +6655,32 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
         })
     end
 
+    -- Window Title + Smooth Curved Accent Underline (only on Window Title!)
+    local BrandTitleWrap = New("Frame", {
+        AutomaticSize = Enum.AutomaticSize.XY,
+        BackgroundTransparency = 1,
+        LayoutOrder = 2,
+        Size = UDim2.fromOffset(0, 24),
+        ZIndex = 4,
+        Parent = BrandRow,
+    })
+    New("UIListLayout", { Padding = UDim.new(0, 0), Parent = BrandTitleWrap })
+
     local BrandTitle = New("TextLabel", {
         AutomaticSize = Enum.AutomaticSize.X,
         BackgroundTransparency = 1,
         FontFace = "FontBold",
-        LayoutOrder = 2,
-        Size = UDim2.fromOffset(0, 22),
+        LayoutOrder = 1,
+        Size = UDim2.fromOffset(0, 18),
         Text = WindowInfo.Title or "Pluto",
         TextColor3 = "FontColor",
         TextSize = 15,
         TextXAlignment = Enum.TextXAlignment.Left,
         ZIndex = 4,
-        Parent = BrandRow,
+        Parent = BrandTitleWrap,
     })
+
+    local BrandUnderline = CreateCurvedUnderline(BrandTitleWrap, math.clamp(#(WindowInfo.Title or "Pluto") * 8.5, 42, 118), 2)
 
     -- Sidebar Scrollable Navigation List (full height now that Profile lives in TopBar!)
     local NavScroll = New("ScrollingFrame", {
@@ -7234,6 +7346,7 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
             ProfilePopover = Pop
             SetActivePopover({
                 Frame = Pop,
+                Anchor = Btn,
                 Close = function()
                     for _, c in MiniConns do
                         c:Disconnect()
@@ -7529,6 +7642,10 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
 
     function Window:SetTitle(NewTitle: string)
         BrandTitle.Text = NewTitle
+        if BrandUnderline and BrandUnderline.Parent then
+            BrandUnderline:Destroy()
+        end
+        BrandUnderline = CreateCurvedUnderline(BrandTitleWrap, math.clamp(#tostring(NewTitle) * 8.5, 42, 118), 2)
     end
 
     function Window:SetFooter(NewFooter: string)
@@ -8401,12 +8518,6 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
                 ZIndex = 6,
                 Parent = TitleBlock,
             })
-
-            -- Signature smooth curved accent underline directly under Groupbox title!
-            if Info.Underline ~= false then
-                local LineW = math.clamp(#tostring(Info.Name) * 7.2, 46, 128)
-                CreateCurvedUnderline(TitleBlock, LineW, 2)
-            end
 
             if Info.Description and Info.Description ~= "" then
                 New("TextLabel", {

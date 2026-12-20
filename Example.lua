@@ -267,7 +267,7 @@ MiscPage:AddModule("NotifSound", {
 local Col1Box = ShowcaseTab:AddGroupbox({
     Column = 1,
     Name = "Hub Overview",
-    Description = "Curved title underline, nested groupboxes & toggle trees.",
+    Description = "Toggle settings popovers, nested toggle trees & nested groupboxes.",
     IconName = "sparkles",
 })
 
@@ -303,8 +303,13 @@ AuraParent:AddDropdown("Aura_Shape", {
     Values = { "Smooth", "Dashed", "Hexagon" },
 })
 
--- Nested Boxless Groupbox (collapsible title with curved underline, no outer card!)
-local NestedGroup = Col1Box:AddGroupbox({ Name = "Advanced Filters", Collapsed = false })
+-- Nested Groupbox (recessed collapsible inner card inside a parent groupbox)
+local NestedGroup = Col1Box:AddGroupbox({
+    Name = "Advanced Filters",
+    Description = "Inner collapsible card inside Hub Overview.",
+    IconName = "shield",
+    Collapsed = false,
+})
 NestedGroup:AddCheckbox("Filter_Friends", { Text = "Ignore Friends", Default = true })
 NestedGroup:AddCheckbox("Filter_Team", { Text = "Ignore Teammates", Default = false })
 
