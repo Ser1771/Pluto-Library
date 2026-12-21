@@ -1,9 +1,19 @@
--- Pluto Library Full Feature Showcase (v1.4.0)
--- Demonstrates: Top-Slide Blurred Loading Card, Depth/Gradient AddPage Strip, 3-Col Modules,
--- Multi-Col & Nested Groupboxes, Curved Title Underlines, Toggle:AddSetting() Popover,
--- Nested Toggle Trees, iPhone Bouncy Sliders w/ Inline Input, Sticky Icon Dropdowns + Grid Modal,
--- Glowing Pull-Up & Hold Buttons, Dependency Boxes, DraggableLabel HUD, Built-In Settings Tab,
--- ThemeManager & SaveManager.
+--[[
+    Pluto Library v2.1 — Complete Full-Feature Showcase
+    Demonstrates every feature in Pluto Library v2.1:
+      - Top-Slide Orbital Blurred Loading Card (UIBlur on backdrop, crisp unblurred logo)
+      - Grouped Sidebar Navigation (Core / World / Visuals / Data / System) + Curved Brand Underline
+      - Top Breadcrumbs, Collapsible Search Circle (RichText highlights) & Avatar Quick-Menu
+      - Horizontal Page Strip with Depth Shadows & Default / IconOnly / TextOnly styles
+      - 3-Column Expandable Masonry Module Grid (Pin, Keybind badge, Pill switch, Drawers)
+      - 1/2/3-Col Groupboxes, Boxless & Drawn Nested Groupboxes, Collapsible RichText Paragraphs
+      - Toggle:AddSetting() Popover + Direct Toggle:AddToggle/AddSlider forwarding
+      - Capsule Sliders w/ White Dot Knob & Inline Input, Sticky Icon Dropdowns & Blurred Grid Modal
+      - Inline AddList(), AddSegmented(), AddProgressBar(), AddHoldButton(), DependencyBoxes
+      - Full Overlay HUD Suite (DraggableLabel, Watermark, Split-Column HUD Cards, TargetHUD,
+        MotionHUD, Split-Column Keybinds HUD & Bottom-Center Alerts)
+      - Built-In Named Presets + ThemeManager & SaveManager + One-Line Window:AddSettingsTab()
+]]
 
 local repo = "https://raw.githubusercontent.com/Ser1771/Pluto-Library/main/"
 local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
@@ -16,9 +26,10 @@ local Stats = game:GetService("Stats")
 local Options = Library.Options
 local Toggles = Library.Toggles
 
---// Create Window \\--
+--// 1. Create Window (with Top-Slide Orbital Blurred Loading Card) \\--
 local Window = Library:CreateWindow({
     Title = "Pluto",
+    Icon = "orbit",
     Size = UDim2.fromOffset(920, 610),
     Center = true,
     AutoShow = true,
@@ -30,21 +41,22 @@ local Window = Library:CreateWindow({
     BlurStrength = "Heavy",
     BlurIntensity = 75,
     Glow = true,
+    ShowShadow = true,
     HoverOutline = false,
     PageStyle = "Default", -- "Default" | "IconOnly" | "TextOnly"
     ShowFloatingToggle = true,
     Loading = {
         Enabled = true,
         Title = "Pluto",
-        Subtitle = "Initializing Pluto Library...",
-        Logo = "", -- Set rbxassetid://..., asset ID, or Lucide icon name (Logo / Icon / Image)
+        Subtitle = "Initializing Pluto Library v2.1...",
+        Icon = "orbit",
         Blur = true,
-        BlurStrength = "Heavy",
+        BlurStrength = "High",
         Duration = 1.6,
         Steps = {
-            "Loading assets...",
-            "Preparing modules...",
-            "Applying theme...",
+            "Loading cosmic theme...",
+            "Mounting modular components...",
+            "Preparing HUD overlays...",
             "Ready!",
         },
     },
@@ -52,41 +64,32 @@ local Window = Library:CreateWindow({
         Enabled = true,
         Name = Library.LocalPlayer.DisplayName,
         Subtitle = "UID: 12",
-        Badge = "Beta",
+        Badge = "v2.1",
     },
 })
 
---// Sidebar Navigation \\--
--- Core Section
+--// 2. Grouped Sidebar Navigation \\--
 local ModulesTab = Window:AddTab({
     Name = "Modules",
     Icon = "layout-grid",
     Section = "Core",
-    Badge = 108,
+    AutoBadge = true,
     Pages = true,
 })
-local ShowcaseTab = Window:AddTab({ Name = "Components", Icon = "sparkles", Section = "Core" })
-local AutoShopTab = Window:AddTab({ Name = "AutoShop", Icon = "shopping-cart", Section = "Core" })
-local ScriptsTab = Window:AddTab({ Name = "Scripts", Icon = "file-code", Section = "Core" })
-
--- World Section
-local HelpersTab = Window:AddTab({ Name = "Helpers", Icon = "bot", Section = "World" })
-local WaypointsTab = Window:AddTab({ Name = "Waypoints", Icon = "map-pin", Section = "World" })
-
--- Data Section
+local ComponentsTab = Window:AddTab({ Name = "Components", Icon = "sparkles", Section = "Core" })
+local HudTab = Window:AddTab({ Name = "Overlays", Icon = "eye", Section = "Visuals" })
 local ConfigsTab = Window:AddTab({ Name = "Configs", Icon = "folder", Section = "Data" })
 
---// Page Strip inside Modules Tab (No outline, depth shadow, horizontal accent gradient on active) \\--
-local CombatPage = ModulesTab:AddPage({ Name = "Combat", Icon = "skull", ModuleCount = 26 })
-local MovementPage = ModulesTab:AddPage({ Name = "Movement", Icon = "rocket", ModuleCount = 24 })
-local PlayerPage = ModulesTab:AddPage({ Name = "Player", Icon = "user", ModuleCount = 16 })
-local RenderPage = ModulesTab:AddPage({ Name = "Render", Icon = "camera", ModuleCount = 20 })
-local MiscPage = ModulesTab:AddPage({ Name = "Misc", Icon = "box", ModuleCount = 22 })
+--// 3. Horizontal Page Strip + 3-Column Expandable Masonry Modules \\--
+local CombatPage = ModulesTab:AddPage({ Name = "Combat", Icon = "swords", ModuleCount = 6 })
+local MovementPage = ModulesTab:AddPage({ Name = "Movement", Icon = "rocket", ModuleCount = 2 })
+local RenderPage = ModulesTab:AddPage({ Name = "Render", Icon = "camera", ModuleCount = 2 })
+local MiscPage = ModulesTab:AddPage({ Name = "Misc", Icon = "box", ModuleCount = 1 })
 
---// Combat Page: 3-Column Expandable Module Grid \\--
+-- Combat Modules (3 Columns)
 CombatPage:AddModule("EntityFilter", {
     Name = "EntityFilter",
-    Description = "Detects and filters out artificial NPCs from targeting checks.",
+    Description = "Filters out artificial NPCs from targeting checks.",
     Default = true,
     Column = 1,
     Keybind = "N",
@@ -94,356 +97,269 @@ CombatPage:AddModule("EntityFilter", {
 
 local QuickPotion = CombatPage:AddModule("QuickPotion", {
     Name = "QuickPotion",
-    Description = "Uses helpful healing potions automatically to restore health and buffs.",
+    Description = "Uses healing potions automatically when health drops.",
     Default = true,
     Expanded = true,
     Column = 1,
 })
-QuickPotion:AddCheckbox("QuickPotion_OnlyActive", {
-    Text = "Only in Active Fight",
-    Description = "Only uses potions during active encounters.",
-    Default = true,
-})
-QuickPotion:AddSlider("QuickPotion_Health", {
+QuickPotion:AddCheckbox("QP_OnlyActive", { Text = "Only in Active Fight", Default = true })
+QuickPotion:AddSlider("QP_Health", {
     Text = "Health Threshold",
-    Description = "Click the value pill to type an exact percentage.",
-    Default = 54.8,
+    Default = 55,
     Min = 5,
     Max = 100,
-    Rounding = 1,
+    Rounding = 0,
     Suffix = "%",
 })
-QuickPotion:AddKeyPicker("QuickPotion_Keybind", {
-    Text = "Keybind",
-    Description = "Key to toggle QuickPotion.",
+QuickPotion:AddKeyPicker("QP_Bind", {
+    Text = "QuickPotion",
+    Icon = "heart",
     Default = "X",
     SyncToggleState = true,
 })
 
-CombatPage:AddModule("BowAssist", {
-    Name = "BowAssist",
-    Description = "Calculates arrow arc and target velocity for ranged trajectory previews.",
-    Default = false,
-    Column = 1,
-    Keybind = "B",
-})
-
 local AutoEquip = CombatPage:AddModule("AutoEquip", {
     Name = "AutoEquip",
-    Description = "Scans inventory slots to equip your optimal gear automatically.",
+    Description = "Equips optimal gear automatically based on priority.",
     Default = true,
     Expanded = true,
     Column = 2,
 })
-AutoEquip:AddDropdown("AutoEquip_Priority", {
+AutoEquip:AddDropdown("AE_Priority", {
     Text = "Priority Mode",
-    Description = "Click the expand icon in the list for the Icon Grid Modal.",
     Placeholder = "Select Mode",
     Searchable = true,
     Expandable = true,
+    Default = "protection",
     Values = {
         { Icon = "shield", Value = "protection", Display = "Protection" },
         { Icon = "box", Value = "durability", Display = "Durability" },
         { Icon = "rocket", Value = "speed", Display = "Mobility & Speed" },
-        { Icon = "sparkles", Value = "Balanced" }, -- No Display -> falls back to Value
+        { Icon = "sparkles", Value = "Balanced" },
     },
-})
-AutoEquip:AddKeyPicker("AutoEquip_Keybind", {
-    Text = "Keybind",
-    Description = "Key to toggle AutoEquip.",
-    Default = "None",
-    SyncToggleState = true,
 })
 
 local FocusStrike = CombatPage:AddModule("FocusStrike", {
     Name = "FocusStrike",
-    Description = "Adjusts action timing cadence for consistent strike alignment.",
-    Default = true,
+    Description = "Tunes action cadence for consistent strike alignment.",
+    Default = false,
     Expanded = true,
     Column = 2,
 })
-FocusStrike:AddSlider("FocusStrike_Delay", {
-    Text = "Action Delay",
-    Description = "Delay in ms between focus strike cycles.",
-    Default = 800,
-    Min = 50,
-    Max = 1500,
-    Rounding = 0,
-    Suffix = "ms",
-})
-FocusStrike:AddDropdown("FocusStrike_Mode", {
-    Text = "Timing Mode",
-    Description = "Cadence profile selection.",
-    Default = "Packet",
+FocusStrike:AddSlider("FS_Delay", { Text = "Action Delay", Default = 240, Min = 50, Max = 1000, Rounding = 0, Suffix = "ms" })
+FocusStrike:AddSegmented("FS_Mode", {
+    Text = "Cadence Mode",
     Values = { "Packet", "Smooth", "Instant" },
+    Default = "Smooth",
 })
+
+local CrystalMarker = CombatPage:AddModule("CrystalMarker", {
+    Name = "CrystalMarker",
+    Description = "Highlights valid placement tiles with customizable tint.",
+    Default = false,
+    Expanded = true,
+    Column = 3,
+})
+CrystalMarker:AddColorPicker("CM_Color", { Text = "Marker Tint", Default = Color3.fromHex("89B1F8") })
+CrystalMarker:AddKeyPicker("CM_Bind", { Text = "Marker", Icon = "crosshair", Default = "R", SyncToggleState = true })
 
 CombatPage:AddModule("TrailEcho", {
     Name = "TrailEcho",
-    Description = "Visualizes recent movement trails and position history.",
+    Description = "Renders smooth motion trails behind recent positions.",
     Default = false,
     Column = 3,
     Keybind = "M",
 })
 
-local CrystalMarker = CombatPage:AddModule("CrystalMarker", {
-    Name = "CrystalMarker",
-    Description = "Highlights and previews valid crystal placement tiles nearby.",
-    Default = false,
-    Expanded = true,
-    Column = 3,
-})
-CrystalMarker:AddCheckbox("CrystalMarker_AutoPreview", {
-    Text = "Auto Preview",
-    Description = "Automatically previews valid marker positions.",
-    Default = false,
-})
-CrystalMarker:AddSlider("CrystalMarker_Speed", {
-    Text = "Update Speed",
-    Description = "Frequency and delay of preview refresh cycles.",
-    Default = 350,
-    Min = 50,
-    Max = 1000,
-    Rounding = 0,
-    Suffix = "ms",
-})
-CrystalMarker:AddColorPicker("CrystalMarker_Color", {
-    Text = "Placement Color",
-    Description = "Outline tint for valid placement locations.",
-    Default = Color3.fromHex("89B1F8"),
-    Transparency = 0,
-})
-CrystalMarker:AddKeyPicker("CrystalMarker_Keybind", {
-    Text = "Keybind",
-    Description = "Key to toggle CrystalMarker.",
-    Default = "None",
-    SyncToggleState = true,
-})
-
---// Movement / Player / Render / Misc Pages \\--
+-- Movement / Render / Misc Modules
 local SprintBoost = MovementPage:AddModule("SprintBoost", {
     Name = "SprintBoost",
-    Description = "Maintains sprint state smoothly while moving forward.",
+    Description = "Maintains sprint velocity smoothly while moving.",
     Default = true,
     Expanded = true,
     Column = 1,
 })
-SprintBoost:AddSlider("SprintBoost_Speed", {
-    Text = "Walk Speed",
-    Default = 16,
-    Min = 8,
-    Max = 64,
-    Rounding = 0,
-    Suffix = " s/s",
-})
+SprintBoost:AddSlider("SB_Speed", { Text = "Walk Speed", Default = 18, Min = 8, Max = 64, Rounding = 0, Suffix = " s/s" })
 
-PlayerPage:AddModule("FastInteract", {
-    Name = "FastInteract",
-    Description = "Reduces prompt hold delay when interacting with world objects.",
+MovementPage:AddModule("AutoJump", {
+    Name = "AutoJump",
+    Description = "Automates hop cadence on terrain transitions.",
     Default = false,
-    Column = 1,
+    Column = 2,
+    Keybind = "Z",
 })
 
 local EspOverlay = RenderPage:AddModule("EspOverlay", {
-    Name = "Visual Overlay",
-    Description = "Draws customizable tags and highlights for tracked world items.",
+    Name = "Player ESP",
+    Description = "Draws customizable tags and highlights for tracked targets.",
     Default = true,
     Expanded = true,
     Column = 1,
 })
-EspOverlay:AddColorPicker("EspOverlay_Color", {
-    Text = "Accent Tint",
-    Default = Color3.fromHex("89B1F8"),
-})
+EspOverlay:AddKeyPicker("ESP_Key", { Text = "ESP", Icon = "eye", Default = "N", SyncToggleState = true })
+RenderPage:AddModule("FullBright", { Name = "FullBright", Description = "Removes harsh shadows in dark zones.", Default = false, Column = 2 })
+MiscPage:AddModule("SoundAlerts", { Name = "Sound Alerts", Description = "Subtle audio cues on notifications.", Default = true, Column = 1 })
 
-MiscPage:AddModule("NotifSound", {
-    Name = "Sound Alerts",
-    Description = "Plays subtle audio cues on key events and notifications.",
-    Default = true,
+--// 4. Full Components Tab (3-Column Groupboxes) \\--
+-- Column 1: Settings Popovers, Direct Toggle Builders, Nested Groupboxes & Paragraphs
+local Col1 = ComponentsTab:AddGroupbox({
     Column = 1,
-})
-
---// Components Tab: Full Feature Showcase (3-Col Groupboxes, Nested Groupboxes, Toggle Settings, Nested Toggle Tree, Dependency Box, Hold Buttons) \\--
-local Col1Box = ShowcaseTab:AddGroupbox({
-    Column = 1,
-    Name = "Hub Overview",
-    Description = "Toggle settings popovers, nested toggle trees & nested groupboxes.",
+    Name = "Toggles & Nesting",
+    Description = "Settings popovers, nested groupboxes & collapsible paragraphs.",
     IconName = "sparkles",
 })
 
--- Toggle with Settings Popover (:AddSetting)
-local SmartAim = Col1Box:AddToggle("SmartAim", {
+Col1:AddParagraph({
+    Title = "RichText Collapsible Paragraph",
+    Content = 'Supports <font color="#89B1F8"><b>RichText</b></font>, icons, and a built-in collapse toggle!',
+    Icon = "info",
+    Collapsible = true,
+    Collapsed = false,
+})
+
+local SmartAim = Col1:AddToggle("SmartAim", {
     Text = "Smart Assist",
-    Description = "Click the sliders icon to open the floating Toggle Settings popover.",
+    Description = "Click the ellipsis (...) icon to open the settings popover.",
     Default = true,
 })
-local TGS = SmartAim:AddSetting({ Title = "Smart Assist Settings", Width = 248 })
-TGS:AddToggle("SmartAim_Predict", { Text = "Velocity Prediction", Default = true })
-TGS:AddSlider("SmartAim_Smooth", { Text = "Smoothing", Default = 35, Min = 1, Max = 100, Suffix = "%" })
-TGS:AddDropdown("SmartAim_Part", {
-    Text = "Target Anchor",
-    Default = "HumanoidRootPart",
-    Values = {
-        { Icon = "user", Value = "Head", Display = "Head" },
-        { Icon = "shield", Value = "HumanoidRootPart", Display = "Center Mass" },
-    },
-})
+local SmartSettings = SmartAim:AddSetting({ Width = 240 })
+SmartSettings:AddToggle("SA_Predict", { Text = "Velocity Prediction", Default = true })
+SmartSettings:AddSlider("SA_Smooth", { Text = "Smoothing", Default = 35, Min = 1, Max = 100, Suffix = "%" })
 
--- Toggle with Nested Tree Sub-Elements (left vertical + horizontal branch lines!)
-local AuraParent = Col1Box:AddToggle("AuraParent", {
+-- Direct Toggle:AddToggle / AddSlider forwarding (auto-creates settings popover)
+local AuraToggle = Col1:AddToggle("VisualAura", {
     Text = "Visual Aura",
-    Description = "Controls added directly onto a toggle render in a sleek nested tree.",
+    Description = "Uses direct Toggle:AddToggle / AddSlider shorthand.",
     Default = true,
 })
-AuraParent:AddToggle("Aura_Pulse", { Text = "Pulse Wave", Default = true })
-AuraParent:AddSlider("Aura_Radius", { Text = "Aura Radius", Default = 14, Min = 4, Max = 40, Suffix = "m" })
-AuraParent:AddDropdown("Aura_Shape", {
-    Text = "Ring Style",
-    Default = "Smooth",
-    Values = { "Smooth", "Dashed", "Hexagon" },
-})
+AuraToggle:AddToggle("Aura_Pulse", { Text = "Pulse Wave", Default = true })
+AuraToggle:AddSlider("Aura_Radius", { Text = "Radius", Default = 14, Min = 4, Max = 40, Suffix = "m" })
 
--- Nested Groupbox (Default: Clean boxless collapsible section with hairline header)
-local NestedGroup = Col1Box:AddGroupbox({
-    Name = "Quick Filters",
-    Collapsed = false,
-})
-NestedGroup:AddCheckbox("Filter_Friends", { Text = "Ignore Friends", Default = true })
-NestedGroup:AddCheckbox("Filter_Team", { Text = "Ignore Teammates", Default = false })
+-- Boxless Nested Groupbox
+local NestedBoxless = Col1:AddGroupbox({ Name = "Quick Filters (Boxless)", Collapsed = false })
+NestedBoxless:AddCheckbox("Filter_Friends", { Text = "Ignore Friends", Default = true })
+NestedBoxless:AddCheckbox("Filter_Team", { Text = "Ignore Teammates", Default = false })
 
--- Drawn Nested Groupbox (Inner card variant with no description clutter)
-local DrawnNested = Col1Box:AddDrawnGroupbox({
-    Name = "Safety Rules",
-    IconName = "shield",
-    Variant = "Compact",
-    Collapsed = false,
-})
-DrawnNested:AddToggle("Safe_WallCheck", { Text = "Line of Sight", Default = true })
-DrawnNested:AddToggle("Safe_VisibleOnly", { Text = "Visible Targets Only", Default = false })
+-- Drawn Recessed Nested Groupbox
+local NestedDrawn = Col1:AddDrawnGroupbox({ Name = "Safety Rules (Drawn)", IconName = "shield", Collapsed = false })
+NestedDrawn:AddToggle("Safe_LOS", { Text = "Line of Sight", Default = true })
 
--- Column 2: Dependency Box + Glowing Pull-Up & Hold Buttons
-local Col2Box = ShowcaseTab:AddGroupbox({
+-- Column 2: Dependencies, Inline AddList, Segmented, ProgressBar & Hold Buttons
+local Col2 = ComponentsTab:AddGroupbox({
     Column = 2,
-    Name = "Dependencies & Actions",
-    Description = "Conditional DependencyBox, glowing buttons & hold-to-confirm.",
+    Name = "Lists & Actions",
+    Description = "Inline AddList, DependencyBox, HoldButton & ProgressBar.",
     IconName = "sliders-horizontal",
 })
 
-local DepMaster = Col2Box:AddToggle("DepMaster", {
-    Text = "Enable Custom Profile",
-    Description = "Turn ON to reveal conditional dependency controls below.",
+Col2:AddList("PriorityTargets", {
+    Text = "Inline Selectable List",
+    Description = "Always-visible multi-select list with search & All/Clear.",
+    Values = { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot" },
+    Default = { "Alpha", "Charlie" },
+    Multi = true,
+    Searchable = true,
+    MaxHeight = 115,
+})
+
+local DepMaster = Col2:AddToggle("DepMaster", {
+    Text = "Enable Conditional Options",
+    Description = "Toggle ON to reveal the DependencyBox below.",
     Default = false,
 })
-local DepMode = Col2Box:AddDropdown("DepMode", {
-    Text = "Profile Tier",
-    Values = { "Basic", "Pro" },
-    Default = "Basic",
-})
+local DepBox = Col2:AddDependencyBox()
+DepBox:SetupDependencies({ { Toggles.DepMaster, true } })
+DepBox:AddSlider("DepPower", { Text = "Power Level", Default = 75, Min = 0, Max = 100, Suffix = "%" })
+DepBox:AddInput("DepTag", { Text = "Custom Tag", Default = "Pluto", Placeholder = "Enter tag..." })
 
-local DepBox = Col2Box:AddDependencyBox()
-DepBox:SetupDependencies({
-    { Toggles.DepMaster, true },
-})
-DepBox:AddSlider("DepIntensity", {
-    Text = "Profile Strength",
-    Default = 70,
-    Min = 0,
-    Max = 100,
-    Suffix = "%",
-})
-DepBox:AddInput("DepTag", {
-    Text = "Custom Tag",
-    Default = "Pluto",
-    Placeholder = "Enter tag...",
-})
-
-local ProDepBox = Col2Box:AddDependencyBox()
-ProDepBox:SetupDependencies({
-    { Toggles.DepMaster, true },
-    { Options.DepMode, "Pro" },
-})
-ProDepBox:AddLabel("Pro tier unlocked! Extra options active.")
-
-Col2Box:AddDivider("Actions")
-Col2Box:AddButton({
-    Text = "Glow Pull-Up Button",
+local DemoBar = Col2:AddProgressBar("DemoProgress", { Text = "Sync Progress", Default = 65, Max = 100, Suffix = "%" })
+Col2:AddDivider("Buttons")
+Col2:AddButton({
+    Text = "Notify + Step Bar",
+    Icon = "sparkles",
     Func = function()
-        Library:Notify({
-            Title = "Pluto Button",
-            Description = "Hover lifts smoothly with ambient accent glow!",
-            Icon = "sparkles",
-            Time = 3,
-        })
+        local Next = (DemoBar.Value + 15) % 105
+        DemoBar:SetValue(Next)
+        Library:Notify({ Title = "Pluto v2.1", Description = "Progress updated to " .. tostring(Next) .. "%", Time = 3 })
     end,
 }):AddButton({
     Text = "Double Click",
     DoubleClick = true,
     Func = function()
-        Library:Notify("Double-click confirmed!", 3)
+        Library:Alert({ Text = "Double-click <b>confirmed</b>!", Type = "Success", Duration = 3 })
     end,
 })
 
-Col2Box:AddHoldButton({
-    Text = "Hold 1.5s to Reset Profile",
-    HoldDuration = 1.5,
+Col2:AddHoldButton({
+    Text = "Hold 1.2s to Reset",
+    HoldDuration = 1.2,
+    Cooldown = 2.0,
     Risky = true,
     Func = function()
-        Library:Notify({
-            Title = "Profile Reset",
-            Description = "Hold button completed!",
-            Icon = "check",
-            Time = 3,
-        })
+        DemoBar:SetValue(0)
+        Library:Alert({ Text = "Progress bar has been reset!", Type = "Error", Duration = 3 })
     end,
 })
 
--- Column 3: DraggableLabel HUD Demo
-local Col3Box = ShowcaseTab:AddGroupbox({
+-- Column 3: Sticky Icon Dropdown + Blurred Grid Modal + Player Dropdown
+local Col3 = ComponentsTab:AddGroupbox({
     Column = 3,
-    Name = "Draggable HUD",
-    Description = "Multi-stat frosted draggable HUD panel (bigger Watermark).",
-    IconName = "eye",
+    Name = "Dropdowns & Inputs",
+    Description = "Sticky droplist, Blurred Icon Grid Modal & live Player selector.",
+    IconName = "list",
 })
 
-local SessionHUD = Library:AddDraggableLabel("SessionStats", {
-    Title = "Pluto Monitor",
-    Badge = "LIVE",
-    Icon = "sparkles",
-    Text = "Drag anywhere, or drag the Left/Right/Bottom edges & corner to resize (double-tap bottom edge to reset).",
-    Position = UDim2.fromOffset(20, 20),
-    Visible = false,
-    Items = {
-        { Key = "FPS", Value = "60", Icon = "rocket" },
-        { Key = "Ping", Value = "42ms", Icon = "shield" },
+local TrackedDrop = Col3:AddDropdown("TrackedItems", {
+    Text = "Tracked Items (Multi + Modal)",
+    Description = "Click the expand icon inside the list or the button below.",
+    Searchable = true,
+    Expandable = true,
+    Multi = true,
+    Default = { "health_potion", "ender_pearl" },
+    Values = {
+        { Icon = "sparkles", Value = "health_potion", Display = "Health Potion" },
+        { Icon = "shield", Value = "golden_apple", Display = "Golden Apple" },
+        { Icon = "swords", Value = "arrows", Display = "Arrows" },
+        { Icon = "box", Value = "blocks", Display = "Building Blocks" },
+        { Icon = "rocket", Value = "ender_pearl", Display = "Warp Orb" },
+        { Icon = "eye", Value = "night_vision", Display = "Night Vision" },
     },
 })
 
-Col3Box:AddToggle("ShowSessionHUD", {
-    Text = "Show DraggableLabel HUD",
-    Description = "Toggles the live multi-stat draggable HUD card.",
-    Default = false,
-    Callback = function(Val)
-        SessionHUD:SetVisible(Val)
+Col3:AddButton({
+    Text = "Open Blurred Icon Grid Modal",
+    Icon = "maximize-2",
+    Func = function()
+        TrackedDrop:OpenModal()
     end,
 })
-Col3Box:AddToggle("LockSessionHUD", {
-    Text = "Lock HUD Position",
-    Default = false,
-    Callback = function(Val)
-        SessionHUD:SetLocked(Val)
-    end,
+
+Col3:AddDropdown("TargetPlayer", {
+    Text = "Select Player (Live)",
+    SpecialType = "Player",
+    Searchable = true,
+    Placeholder = "Pick player...",
 })
-Col3Box:AddButton({
-    Text = "Replay Loading Card",
+
+Col3:AddInput("WebhookTag", {
+    Text = "Session Label",
+    Default = "Pluto-Main",
+    Placeholder = "Type label...",
+})
+
+Col3:AddButton({
+    Text = "Replay Orbital Loading Card",
+    Icon = "loader-2",
     Func = function()
         Library:Toggle(false)
         Library:CreateLoading({
             Title = "Pluto",
-            Subtitle = "Replaying frosted top-slide loader...",
-            Logo = "",
+            Subtitle = "Replaying orbital frosted loader...",
+            Icon = "orbit",
             Blur = true,
-            BlurStrength = "Heavy",
+            BlurStrength = "High",
             Duration = 1.6,
+            Steps = { "Checking integrity...", "Warming shaders...", "Ready!" },
             OnComplete = function()
                 Library:Toggle(true)
             end,
@@ -451,7 +367,97 @@ Col3Box:AddButton({
     end,
 })
 
--- Live FPS / Ping updater for DraggableLabel HUD
+--// 5. Full Overlay HUD Suite Tab \\--
+local SessionHUD = Library:AddDraggableLabel("SessionStats", {
+    Title = "Pluto Monitor",
+    Badge = "LIVE",
+    Icon = "sparkles",
+    Text = "Multi-stat frosted draggable HUD with Descartes guides.",
+    Position = UDim2.fromOffset(20, 72),
+    Visible = false,
+    Items = {
+        { Key = "FPS", Value = "60", Icon = "rocket" },
+        { Key = "Ping", Value = "24ms", Icon = "shield" },
+    },
+})
+
+local Watermark = Library:CreateWatermark({
+    Text = "pluto.lib",
+    Icon = "orbit",
+    ShowFPS = true,
+    ShowPing = true,
+    ShowTime = true,
+})
+
+local PotionsHUD = Library:CreateHUDCard({
+    Title = "Potions",
+    Icon = "flask-conical",
+    Position = UDim2.new(1, -234, 0, 56),
+    Visible = false,
+    Rows = {
+        { Icon = "zap", IconColor = Color3.fromRGB(242, 166, 74), Text = "Speed", Subtext = "3", RightText = "0:43" },
+        { Icon = "flame", IconColor = Color3.fromRGB(242, 74, 92), Text = "Strength", Subtext = "2", RightText = "0:18" },
+        { Icon = "shield", IconColor = Color3.fromRGB(137, 177, 248), Text = "Resistance", RightText = "2:47" },
+    },
+})
+
+local EventsHUD = Library:CreateHUDCard({
+    Title = "Events",
+    Icon = "calendar",
+    Position = UDim2.fromOffset(22, 220),
+    Visible = false,
+    Rows = {
+        { Icon = "sparkles", Text = "Mystic", RightText = "106" },
+        { Icon = "package", Text = "Airdrop", RightText = "202" },
+    },
+})
+
+local TargetHUD = Library:CreateTargetHUD({
+    Name = Library.LocalPlayer.DisplayName,
+    Health = 84,
+    MaxHealth = 100,
+    Armor = 25,
+    Effects = { "swords", "shield", "zap", "eye" },
+    Visible = false,
+})
+
+local MotionHUD = Library:CreateMotionHUD({ Visible = false })
+
+local HudLeft = HudTab:AddLeftGroupbox("Overlay Toggles", "layout-grid")
+HudLeft:AddToggle("HUD_Watermark", { Text = "Watermark Bar", Default = true, Callback = function(V) Watermark:SetVisible(V) end })
+HudLeft:AddToggle("HUD_Keybinds", {
+    Text = "Split-Column Keybinds",
+    Default = false,
+    Callback = function(V)
+        if Library.KeybindMenu then Library.KeybindMenu:SetVisible(V) end
+    end,
+})
+HudLeft:AddToggle("HUD_Session", { Text = "DraggableLabel Monitor", Default = false, Callback = function(V) SessionHUD:SetVisible(V) end })
+HudLeft:AddToggle("HUD_LockSession", { Text = "Lock Monitor Position", Default = false, Callback = function(V) SessionHUD:SetLocked(V) end })
+HudLeft:AddToggle("HUD_Potions", { Text = "Potions Split Card", Default = false, Callback = function(V) PotionsHUD:SetVisible(V) end })
+HudLeft:AddToggle("HUD_Events", { Text = "Events Split Card", Default = false, Callback = function(V) EventsHUD:SetVisible(V) end })
+HudLeft:AddToggle("HUD_Target", { Text = "Target HUD", Default = false, Callback = function(V) TargetHUD:SetVisible(V) end })
+HudLeft:AddToggle("HUD_Motion", { Text = "Speed & Coords HUD", Default = false, Callback = function(V) MotionHUD:SetVisible(V) end })
+
+local HudRight = HudTab:AddRightGroupbox("Alerts & Notifications", "bell")
+HudRight:AddButton({
+    Text = "Info Alert Pill",
+    Icon = "bell",
+    Func = function() Library:Alert({ Text = "Airdrop will start in <b>5 minutes</b>!", Type = "Info", Duration = 4 }) end,
+})
+HudRight:AddButton({
+    Text = "Success Alert Pill",
+    Icon = "check",
+    Func = function() Library:Alert({ Text = "Config profile <b>synced</b>!", Type = "Success", Duration = 4 }) end,
+})
+HudRight:AddButton({
+    Text = "Error Alert Pill",
+    Icon = "x",
+    Risky = true,
+    Func = function() Library:Alert({ Text = "Connection lost — retrying...", Type = "Error", Duration = 4 }) end,
+})
+
+-- Live FPS / Ping updater for DraggableLabel Monitor
 local FrameCounter = 0
 local LastTick = os.clock()
 Library:GiveSignal(RunService.RenderStepped:Connect(function()
@@ -463,55 +469,42 @@ Library:GiveSignal(RunService.RenderStepped:Connect(function()
         LastTick = Now
         SessionHUD:UpdateItem("FPS", tostring(Fps))
         pcall(function()
-            local ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5)
-            SessionHUD:UpdateItem("Ping", tostring(ping) .. "ms")
+            local Ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5)
+            SessionHUD:UpdateItem("Ping", tostring(Ping) .. "ms")
         end)
     end
 end))
 
---// AutoShop Tab: Multi-Select Icon Grid Dropdown Demo \\--
-local ShopLeft = AutoShopTab:AddLeftGroupbox("Quick Purchase", "shopping-cart")
-ShopLeft:AddToggle("AutoRestock", {
-    Text = "Auto Restock",
-    Description = "Automatically buys supplies when inventory falls below minimum.",
-    Default = false,
-})
-ShopLeft:AddDropdown("RestockItems", {
-    Text = "Tracked Items",
-    Description = "Click the expand icon in the dropdown to open the Icon Grid Modal.",
-    Searchable = true,
-    Expandable = true,
-    Values = {
-        { Icon = "sparkles", Value = "health_potion", Display = "Health Potion" },
-        { Icon = "shield", Value = "golden_apple", Display = "Golden Apple" },
-        { Icon = "swords", Value = "arrows", Display = "Arrows" },
-        { Icon = "box", Value = "blocks", Display = "Building Blocks" },
-        { Icon = "rocket", Value = "ender_pearl", Display = "Warp Orb" },
-        { Icon = "eye", Value = "night_vision", Display = "Night Vision" },
-    },
-    Multi = true,
-    Default = { "health_potion" },
-})
-ShopLeft:AddButton({
-    Text = "Open Grid Modal Directly",
+--// 6. Configs Tab (SaveManager + Built-In Named Presets) \\--
+ThemeManager:SetLibrary(Library)
+SaveManager:SetLibrary(Library)
+SaveManager:IgnoreThemeSettings()
+SaveManager:SetIgnoreIndexes({ "Pluto_MenuKeybind" })
+ThemeManager:SetFolder("PlutoLibrary")
+SaveManager:SetFolder("PlutoLibrary/default")
+SaveManager:BuildConfigSection(ConfigsTab)
+
+local PresetBox = ConfigsTab:AddRightGroupbox("Quick Presets (Built-In)", "save")
+local PresetInput = PresetBox:AddInput("QuickPresetName", { Text = "Preset Name", Default = "ranked", Placeholder = "Enter name..." })
+local PresetList = PresetBox:AddDropdown("QuickPresetList", { Text = "Saved Presets", Values = Library:ListPresets(), AllowNull = true })
+PresetBox:AddButton({
+    Text = "Save Preset",
+    Icon = "save",
     Func = function()
-        Options.RestockItems:OpenModal()
+        local Ok, Name = Library:SavePreset(PresetInput.Value)
+        PresetList:SetValues(Library:ListPresets())
+        Library:Alert({ Text = Ok and ("Saved preset <b>" .. tostring(Name) .. "</b>") or tostring(Name), Type = Ok and "Success" or "Error" })
+    end,
+}):AddButton({
+    Text = "Load",
+    Func = function()
+        local Target = PresetList.Value or PresetInput.Value
+        local Ok, Name = Library:LoadPreset(Target)
+        Library:Alert({ Text = Ok and ("Loaded preset <b>" .. tostring(Name) .. "</b>") or tostring(Name), Type = Ok and "Success" or "Error" })
     end,
 })
 
---// Wire ThemeManager & SaveManager into Built-In Settings Tab + Configs Tab \\--
-ThemeManager:SetLibrary(Library)
-SaveManager:SetLibrary(Library)
-
-SaveManager:IgnoreThemeSettings()
-SaveManager:SetIgnoreIndexes({ "Pluto_MenuKeybind" })
-
-ThemeManager:SetFolder("PlutoLibrary")
-SaveManager:SetFolder("PlutoLibrary/default")
-
-SaveManager:BuildConfigSection(ConfigsTab)
-
--- One-line Built-In Settings Tab (includes UI controls, Blur, Glow, Hover Outlines, DPI, PageStyle, Hold-Unload & ThemeManager!)
+--// 7. One-Line Built-In Settings Tab \\--
 Window:AddSettingsTab({
     Name = "Settings",
     Section = "System",
@@ -520,9 +513,8 @@ Window:AddSettingsTab({
 
 SaveManager:LoadAutoloadConfig()
 
-Library:Notify({
-    Title = "Pluto v1.4 Loaded",
-    Description = "Press RightControl or tap the floating orb to toggle.",
-    Icon = "sparkles",
-    Time = 4,
+Library:Alert({
+    Text = "<b>Pluto Library v2.1</b> loaded — RightControl or Floating Orb to toggle!",
+    Type = "Info",
+    Duration = 4,
 })
