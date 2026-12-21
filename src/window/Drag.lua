@@ -1,0 +1,403 @@
+--[[
+    window/Drag
+    Dragging (with optional viewport edge/center snapping and accent snap
+    guides), resizing with minimum-size clamping, and non-overlapping float
+    placement.
+]]
+
+local Library = require("core/Context")
+local Services = require("core/Services")
+local Create = require("render/Create")
+local Screen = require("render/Screen")
+local Input = require("core/Input")
+local Util = require("core/Util")
+local Groupbox = require("containers/Groupbox")
+
+local New = Create.New
+local UserInputService = Services.UserInputService
+
+local Drag = {}
+Library.DraggableElements = Library.DraggableElements or {}
+if Library.ShowDragGuides == nil then
+    Library.ShowDragGuides = true
+end
+
+local function ViewportSize(): Vector2
+    local Cam = Services.Workspace.CurrentCamera
+    return if Cam then Cam.ViewportSize else Vector2.new(1920, 1080)
+end
+
+local function SnapAxis(Val: number, ElemSize: number, MinBound: number, MaxBound: number, Margin: number, Distance: number): (number?, number?)
+    local Targets = {
+        { Val = MinBound + Margin, Guide = MinBound + Margin },
+        { Val = MinBound + (MaxBound - MinBound - ElemSize) * 0.5, Guide = MinBound + (MaxBound - MinBound) * 0.5 },
+        { Val = MaxBound - ElemSize - Margin, Guide = MaxBound - Margin },
+    }
+    local BestVal, BestGuide, BestDist = nil, nil, Distance
+    for _, T in Targets do
+        local D = math.abs(Val - T.Val)
+        if D <= BestDist then
+            BestDist = D
+            BestVal = T.Val
+            BestGuide = T.Guide
+        end
+    end
+    return BestVal, BestGuide
+end
+
+function Drag.MakeDraggable(
+    Target: GuiObject,
+    Handle: GuiObject,
+    IgnoreToggled: boolean?,
+    IsMainWindow: boolean?,
+    SnapConfig: { Enabled: boolean?, Distance: number?, Margin: number?, AvoidCoreGui: boolean? }?
+)
+    local Dragging = false
+    local StartMouse = Vector2.zero
+    local StartPos = UDim2.new()
+    local EndConn: RBXScriptConnection?
+
+    local GuideX: Frame?
+    local GuideY: Frame?
+    local AxisX: Frame?
+    local AxisY: Frame?
+    local CenterAxisX: Frame?
+    local CenterAxisY: Frame?
+    local CoordBadge: TextLabel?
+
+    local function HideGuides()
+        if GuideX then GuideX.Visible = false end
+        if GuideY then GuideY.Visible = false end
+        if AxisX then AxisX.Visible = false end
+        if AxisY then AxisY.Visible = false end
+        if CenterAxisX then CenterAxisX.Visible = false end
+        if CenterAxisY then CenterAxisY.Visible = false end
+        if CoordBadge then CoordBadge.Visible = false end
+    end
+
+    local function EnsureGuides()
+        Screen.Init()
+        if not GuideX then
+            GuideX = New("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0),
+                BackgroundColor3 = "AccentColor",
+                BackgroundTransparency = 0.2,
+                Size = UDim2.new(0, 2, 1, 0),
+                Visible = false,
+                ZIndex = 92,
+                Parent = Library.Layers.Tooltips,
+            })
+        end
+        if not GuideY then
+            GuideY = New("Frame", {
+                AnchorPoint = Vector2.new(0, 0.5),
+                BackgroundColor3 = "AccentColor",
+                BackgroundTransparency = 0.2,
+                Size = UDim2.new(1, 0, 0, 2),
+                Visible = false,
+                ZIndex = 92,
+                Parent = Library.Layers.Tooltips,
+            })
+        end
+        if not CenterAxisX then
+            CenterAxisX = New("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0),
+                Position = UDim2.fromScale(0.5, 0),
+                BackgroundColor3 = "OutlineColor",
+                BackgroundTransparency = 0.55,
+                Size = UDim2.new(0, 1, 1, 0),
+                Visible = false,
+                ZIndex = 89,
+                Parent = Library.Layers.Tooltips,
+            })
+        end
+        if not CenterAxisY then
+            CenterAxisY = New("Frame", {
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.fromScale(0, 0.5),
+                BackgroundColor3 = "OutlineColor",
+                BackgroundTransparency = 0.55,
+                Size = UDim2.new(1, 0, 0, 1),
+                Visible = false,
+                ZIndex = 89,
+                Parent = Library.Layers.Tooltips,
+            })
+        end
+        if not AxisX then
+            AxisX = New("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0),
+                BackgroundColor3 = "AccentColor",
+                BackgroundTransparency = 0.58,
+                Size = UDim2.new(0, 1, 1, 0),
+                Visible = false,
+                ZIndex = 90,
+                Parent = Library.Layers.Tooltips,
+            })
+        end
+        if not AxisY then
+            AxisY = New("Frame", {
+                AnchorPoint = Vector2.new(0, 0.5),
+                BackgroundColor3 = "AccentColor",
+                BackgroundTransparency = 0.58,
+                Size = UDim2.new(1, 0, 0, 1),
+                Visible = false,
+                ZIndex = 90,
+                Parent = Library.Layers.Tooltips,
+            })
+        end
+        if not CoordBadge then
+            CoordBadge = New("TextLabel", {
+                AutomaticSize = Enum.AutomaticSize.X,
+                BackgroundColor3 = "BackgroundColor",
+                BackgroundTransparency = 0.08,
+                Size = UDim2.fromOffset(0, 22),
+                Text = "X: 0  Y: 0",
+                FontFace = "FontSemi",
+                TextColor3 = "FontColor",
+                TextSize = 10,
+                Visible = false,
+                ZIndex = 95,
+                Parent = Library.Layers.Tooltips,
+            })
+            Create.Corner(CoordBadge :: TextLabel, 6)
+            Create.Stroke(CoordBadge :: TextLabel, "AccentColor", 0.35, 1)
+            Create.Padding(CoordBadge :: TextLabel, 0, 8, 0, 8)
+        end
+    end
+
+    local BeganConn = Handle.InputBegan:Connect(function(InputObj: InputObject)
+        if not Input.IsClick(InputObj) then
+            return
+        end
+        if IsMainWindow and Library.CantDragForced then
+            return
+        end
+        Dragging = true
+        StartMouse = Vector2.new(InputObj.Position.X, InputObj.Position.Y)
+        StartPos = Target.Position
+
+        if EndConn then
+            EndConn:Disconnect()
+        end
+        EndConn = InputObj.Changed:Connect(function()
+            if InputObj.UserInputState == Enum.UserInputState.End then
+                Dragging = false
+                HideGuides()
+                if EndConn then
+                    EndConn:Disconnect()
+                    EndConn = nil
+                end
+            end
+        end)
+    end)
+
+    local ChangedConn = UserInputService.InputChanged:Connect(function(InputObj: InputObject)
+        if not Dragging or not Input.IsMove(InputObj) then
+            return
+        end
+        if (not IgnoreToggled and not Library.Toggled) or (IsMainWindow and Library.CantDragForced) or not Target.Parent then
+            Dragging = false
+            HideGuides()
+            return
+        end
+
+        local Delta = Vector2.new(InputObj.Position.X, InputObj.Position.Y) - StartMouse
+        local NewX = StartPos.X.Offset + Delta.X
+        local NewY = StartPos.Y.Offset + Delta.Y
+
+        if SnapConfig and SnapConfig.Enabled then
+            local VP = ViewportSize()
+            local TopInset, BotInset = Vector2.zero, Vector2.zero
+            if SnapConfig.AvoidCoreGui ~= false then
+                local Ok, TL, BR = pcall(Services.GuiService.GetGuiInset, Services.GuiService)
+                if Ok and TL and BR then
+                    TopInset, BotInset = TL, BR
+                end
+            end
+            local Dist = SnapConfig.Distance or 24
+            local Margin = SnapConfig.Margin or 10
+            local ElemSize = Target.AbsoluteSize
+            local AbsX = StartPos.X.Scale * VP.X + NewX
+            local AbsY = StartPos.Y.Scale * VP.Y + NewY
+
+            local SX, GX = SnapAxis(AbsX, ElemSize.X, TopInset.X, VP.X - BotInset.X, Margin, Dist)
+            local SY, GY = SnapAxis(AbsY, ElemSize.Y, TopInset.Y, VP.Y - BotInset.Y, Margin, Dist)
+
+            EnsureGuides()
+            if SX and GuideX then
+                NewX = SX - StartPos.X.Scale * VP.X
+                GuideX.Position = UDim2.fromOffset(GX :: number, 0)
+                GuideX.Visible = true
+            elseif GuideX then
+                GuideX.Visible = false
+            end
+
+            if SY and GuideY then
+                NewY = SY - StartPos.Y.Scale * VP.Y
+                GuideY.Position = UDim2.fromOffset(0, GY :: number)
+                GuideY.Visible = true
+            elseif GuideY then
+                GuideY.Visible = false
+            end
+        end
+
+        Target.Position = UDim2.new(StartPos.X.Scale, NewX, StartPos.Y.Scale, NewY)
+
+        -- Descartes Coordinate Guides & live (X, Y) readout
+        if Library.ShowDragGuides ~= false then
+            EnsureGuides()
+            local VP = ViewportSize()
+            local AbsPos = Target.AbsolutePosition
+            local AbsSz = Target.AbsoluteSize
+            local CenterX = AbsPos.X + AbsSz.X * 0.5
+            local CenterY = AbsPos.Y + AbsSz.Y * 0.5
+            local HalfW, HalfH = VP.X * 0.5, VP.Y * 0.5
+            local AlignedX = math.abs(CenterX - HalfW) <= 8
+            local AlignedY = math.abs(CenterY - HalfH) <= 8
+
+            if CenterAxisX then
+                CenterAxisX.Visible = true
+                CenterAxisX.BackgroundTransparency = if AlignedX then 0.1 else 0.65
+            end
+            if CenterAxisY then
+                CenterAxisY.Visible = true
+                CenterAxisY.BackgroundTransparency = if AlignedY then 0.1 else 0.65
+            end
+            if AxisX then
+                AxisX.Position = UDim2.fromOffset(CenterX, 0)
+                AxisX.Visible = true
+            end
+            if AxisY then
+                AxisY.Position = UDim2.fromOffset(0, CenterY)
+                AxisY.Visible = true
+            end
+            if CoordBadge then
+                local RelX = math.floor(CenterX - HalfW + 0.5)
+                local RelY = math.floor(HalfH - CenterY + 0.5)
+                CoordBadge.Text = string.format(
+                    'X: <font color="#F24A5C">%d</font>  Y: <font color="#F24A5C">%d</font>  <font color="#767886">(%d, %d)</font>',
+                    math.floor(AbsPos.X + 0.5),
+                    math.floor(AbsPos.Y + 0.5),
+                    RelX,
+                    RelY
+                )
+                CoordBadge.Position = UDim2.fromOffset(math.clamp(AbsPos.X + 8, 8, VP.X - 180), math.max(8, AbsPos.Y - 28))
+                CoordBadge.Visible = true
+            end
+        end
+    end)
+
+    table.insert(Library.Signals, BeganConn)
+    table.insert(Library.Signals, ChangedConn)
+
+    Target.Destroying:Once(function()
+        BeganConn:Disconnect()
+        ChangedConn:Disconnect()
+        if EndConn then EndConn:Disconnect() end
+        if GuideX then GuideX:Destroy() end
+        if GuideY then GuideY:Destroy() end
+        if AxisX then AxisX:Destroy() end
+        if AxisY then AxisY:Destroy() end
+        if CenterAxisX then CenterAxisX:Destroy() end
+        if CenterAxisY then CenterAxisY:Destroy() end
+        if CoordBadge then CoordBadge:Destroy() end
+    end)
+end
+
+function Drag.MakeResizable(Target: GuiObject, Handle: GuiObject, OnResize: (() -> ())?)
+    local Dragging = false
+    local StartMouse = Vector2.zero
+    local StartSize = UDim2.new()
+    local EndConn: RBXScriptConnection?
+
+    local BeganConn = Handle.InputBegan:Connect(function(InputObj: InputObject)
+        if not Input.IsClick(InputObj) then
+            return
+        end
+        Dragging = true
+        StartMouse = Vector2.new(InputObj.Position.X, InputObj.Position.Y)
+        StartSize = Target.Size
+
+        if EndConn then
+            EndConn:Disconnect()
+        end
+        EndConn = InputObj.Changed:Connect(function()
+            if InputObj.UserInputState == Enum.UserInputState.End then
+                Dragging = false
+                if EndConn then
+                    EndConn:Disconnect()
+                    EndConn = nil
+                end
+            end
+        end)
+    end)
+
+    local ChangedConn = UserInputService.InputChanged:Connect(function(InputObj: InputObject)
+        if not Dragging or not Input.IsMove(InputObj) then
+            return
+        end
+        if not Target.Visible or not Target.Parent then
+            Dragging = false
+            return
+        end
+        local Delta = (Vector2.new(InputObj.Position.X, InputObj.Position.Y) - StartMouse) / Library.DPIScale
+        local VP = ViewportSize() / Library.DPIScale
+        local Min = Library.MinSize
+        local NextW = math.clamp(StartSize.X.Offset + Delta.X, Min.X, math.max(Min.X, VP.X - 24))
+        local NextH = math.clamp(StartSize.Y.Offset + Delta.Y, Min.Y, math.max(Min.Y, VP.Y - 24))
+        Target.Size = UDim2.new(StartSize.X.Scale, math.floor(NextW), StartSize.Y.Scale, math.floor(NextH))
+        if OnResize then
+            Util.SafeCall(OnResize)
+        end
+    end)
+
+    table.insert(Library.Signals, BeganConn)
+    table.insert(Library.Signals, ChangedConn)
+
+    Target.Destroying:Once(function()
+        BeganConn:Disconnect()
+        ChangedConn:Disconnect()
+        if EndConn then EndConn:Disconnect() end
+    end)
+end
+
+function Drag.PlaceNonOverlapping(Target: GuiObject, StartPos: UDim2?)
+    local X = if StartPos then StartPos.X.Offset else 14
+    local Y = if StartPos then StartPos.Y.Offset else 14
+    local StepY = 44
+    local VP = ViewportSize()
+
+    for _ = 1, 20 do
+        local Overlap = false
+        for _, Other in Library.DraggableElements do
+            if Other ~= Target and Other.Parent and Other.Visible then
+                local Pos, Size = Other.AbsolutePosition, Other.AbsoluteSize
+                if math.abs(Pos.X - X) < math.max(Size.X, 120) and math.abs(Pos.Y - Y) < math.max(Size.Y, 34) then
+                    Overlap = true
+                    Y = Pos.Y + math.max(Size.Y, 34) + 10
+                    if Y > VP.Y - 80 then
+                        Y = 14
+                        X += math.max(Size.X, 140) + 12
+                    end
+                    break
+                end
+            end
+        end
+        if not Overlap then
+            break
+        end
+    end
+
+    Target.Position = UDim2.fromOffset(X, Y)
+end
+
+-- Wire to Groupbox pop-out & Library helpers
+Groupbox.MakeDraggable = Drag.MakeDraggable
+function Library:MakeDraggable(UI, Handle, IgnoreToggled, IsMain, SnapConfig)
+    return Drag.MakeDraggable(UI, Handle, IgnoreToggled, IsMain, SnapConfig)
+end
+function Library:MakeResizable(UI, Handle, Callback)
+    return Drag.MakeResizable(UI, Handle, Callback)
+end
+
+return Drag

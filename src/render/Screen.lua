@@ -1,0 +1,146 @@
+--[[
+    render/Screen
+    Creates and mounts the root ScreenGui and its ordered Z-layers:
+      Windows   (1)   - main window(s)
+      Floats    (10)  - popped-out boxes, keybind menu, draggable widgets
+      Popups    (20)  - dropdown menus, color pickers, context menus, settings popovers
+      Dialogs   (30)  - modal dialogs
+      Notify    (40)  - toast notifications
+      Tooltips  (50)  - hover tooltips
+      Cursor    (100) - custom cursor
+]]
+
+local Library = require("core/Context")
+local Services = require("core/Services")
+local Create = require("render/Create")
+local Theme = require("theme/Theme")
+
+local New = Create.New
+
+local Screen = {}
+
+function Screen.ParentUI(Gui: Instance, SkipHidden: boolean?)
+    if not SkipHidden then
+        pcall(Services.protectgui, Gui)
+    end
+
+    local Ok = pcall(function()
+        Gui.Parent = if SkipHidden then Services.CoreGui else Services.gethui()
+    end)
+
+    if not Ok or not Gui.Parent then
+        Gui.Parent = Services.LocalPlayer:WaitForChild("PlayerGui")
+    end
+end
+
+function Screen.SetAlwaysOnTop(Gui: ScreenGui, Enabled: boolean)
+    if not Gui then
+        return
+    end
+    pcall(function()
+        if sethiddenproperty then
+            sethiddenproperty(Gui, "OnTopOfCoreBlur", Enabled)
+        elseif setscriptable then
+            setscriptable(Gui, "OnTopOfCoreBlur", true);
+            (Gui :: any).OnTopOfCoreBlur = Enabled
+            setscriptable(Gui, "OnTopOfCoreBlur", false)
+        end
+    end)
+end
+
+local function MakeLayer(Name: string, ZIndex: number, Parent: Instance): Frame
+    return New("Frame", {
+        Name = Name,
+        BackgroundTransparency = 1,
+        Size = UDim2.fromScale(1, 1),
+        ZIndex = ZIndex,
+        Active = false,
+        Parent = Parent,
+    })
+end
+
+function Screen.Init()
+    if Library.ScreenGui then
+        return Library.ScreenGui
+    end
+
+    local Gui = New("ScreenGui", {
+        Name = "PlutoLibrary",
+        DisplayOrder = 998,
+        ResetOnSpawn = false,
+        IgnoreGuiInset = true,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    })
+    Screen.ParentUI(Gui)
+
+    -- Auto-prune destroyed instances from theme registry
+    Gui.DescendantRemoving:Connect(function(Descendant)
+        task.defer(function()
+            if Descendant.Parent and Descendant:IsDescendantOf(Gui) then
+                return
+            end
+            Theme.Unbind(Descendant)
+        end)
+    end)
+
+    local Modal = New("TextButton", {
+        Name = "ModalBlocker",
+        BackgroundTransparency = 1,
+        Modal = false,
+        Size = UDim2.fromOffset(0, 0),
+        Text = "",
+        ZIndex = -10,
+        Parent = Gui,
+    })
+
+    local Layers = {
+        Windows = MakeLayer("Windows", 1, Gui),
+        Floats = MakeLayer("Floats", 10, Gui),
+        Popups = MakeLayer("Popups", 20, Gui),
+        Dialogs = MakeLayer("Dialogs", 30, Gui),
+        Notify = MakeLayer("Notify", 40, Gui),
+        Tooltips = MakeLayer("Tooltips", 50, Gui),
+        Cursor = MakeLayer("Cursor", 100, Gui),
+    }
+
+    Library.ScreenGui = Gui
+    Library.ModalElement = Modal
+    Library.Layers = Layers
+    Library.Floats = Layers.Floats
+    Library.Overlay = Layers.Popups
+
+    return Gui
+end
+
+function Screen.AddScale(Target: Instance, Offset: number?): UIScale
+    local Scale = New("UIScale", {
+        Scale = Library.DPIScale - (Offset or 0),
+        Parent = Target,
+    })
+    table.insert(Library.Scales, { Instance = Scale, Offset = Offset or 0 })
+    return Scale
+end
+
+function Screen.RemoveScale(Scale: UIScale)
+    for Index = #Library.Scales, 1, -1 do
+        if Library.Scales[Index].Instance == Scale then
+            table.remove(Library.Scales, Index)
+            break
+        end
+    end
+end
+
+function Library:SetDPIScale(Percent: number)
+    local Factor = math.clamp(Percent / 100, 0.5, 2)
+    Library.DPIScale = Factor
+    for Index = #Library.Scales, 1, -1 do
+        local Entry = Library.Scales[Index]
+        if Entry.Instance and Entry.Instance.Parent then
+            Entry.Instance.Scale = math.max(0.25, Factor - Entry.Offset)
+        else
+            table.remove(Library.Scales, Index)
+        end
+    end
+end
+
+return Screen
