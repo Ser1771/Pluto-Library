@@ -1903,8 +1903,10 @@ __MODULES["render/Screen"] = function()
         end
     end
 
-    function Library:SetDPIScale(Percent: number)
-        local Factor = math.clamp(Percent / 100, 0.5, 2)
+    function Library:SetDPIScale(Value: number)
+        local Raw = tonumber(Value) or 100
+        -- Accept both percentage (50..200) and direct scale factor (0.5..2.0)
+        local Factor = math.clamp(if Raw <= 3 then Raw else (Raw / 100), 0.5, 2)
         Library.DPIScale = Factor
         for Index = #Library.Scales, 1, -1 do
             local Entry = Library.Scales[Index]
@@ -1914,6 +1916,9 @@ __MODULES["render/Screen"] = function()
                 table.remove(Library.Scales, Index)
             end
         end
+    end
+    Screen.SetDPIScale = function(Value: number)
+        Library:SetDPIScale(Value)
     end
 
     return Screen
@@ -12063,32 +12068,51 @@ __MODULES["window/Drag"] = function()
         end)
     end
 
-    function Drag.MakeResizable(Target: GuiObject, Handle: GuiObject, OnResize: (() -> ())?)
+    function Drag.MakeResizable(Target: GuiObject, Handle: GuiObject, OnResize: (() -> ())?, EdgeMode: ("Corner" | "Right" | "Bottom" | "Left")?)
+        local Mode = EdgeMode or "Corner"
         local Dragging = false
+        local ActiveInput: InputObject? = nil
         local StartMouse = Vector2.zero
-        local StartSize = UDim2.new()
+        local StartW = 0
+        local StartH = 0
+        local StartPos = UDim2.new()
         local EndConn: RBXScriptConnection?
+
+        local function StopResize()
+            if not Dragging then return end
+            Dragging = false
+            ActiveInput = nil
+            if EndConn then
+                EndConn:Disconnect()
+                EndConn = nil
+            end
+        end
 
         local BeganConn = Handle.InputBegan:Connect(function(InputObj: InputObject)
             if not Input.IsClick(InputObj) then
                 return
             end
             Dragging = true
+            ActiveInput = InputObj
+            local Scale = math.max(0.5, Library.DPIScale)
             StartMouse = Vector2.new(InputObj.Position.X, InputObj.Position.Y)
-            StartSize = Target.Size
+            StartW = Target.AbsoluteSize.X / Scale
+            StartH = Target.AbsoluteSize.Y / Scale
+            StartPos = Target.Position
 
-            if EndConn then
-                EndConn:Disconnect()
-            end
+            if EndConn then EndConn:Disconnect() end
             EndConn = InputObj.Changed:Connect(function()
-                if InputObj.UserInputState == Enum.UserInputState.End then
-                    Dragging = false
-                    if EndConn then
-                        EndConn:Disconnect()
-                        EndConn = nil
-                    end
+                if InputObj.UserInputState == Enum.UserInputState.End or InputObj.UserInputState == Enum.UserInputState.Cancel then
+                    StopResize()
                 end
             end)
+        end)
+
+        local GlobalEndConn = UserInputService.InputEnded:Connect(function(InputObj: InputObject)
+            if not Dragging then return end
+            if InputObj == ActiveInput or InputObj.UserInputType == Enum.UserInputType.MouseButton1 or InputObj.UserInputType == Enum.UserInputType.Touch then
+                StopResize()
+            end
         end)
 
         local ChangedConn = UserInputService.InputChanged:Connect(function(InputObj: InputObject)
@@ -12096,15 +12120,33 @@ __MODULES["window/Drag"] = function()
                 return
             end
             if not Target.Visible or not Target.Parent then
-                Dragging = false
+                StopResize()
                 return
             end
-            local Delta = (Vector2.new(InputObj.Position.X, InputObj.Position.Y) - StartMouse) / Library.DPIScale
-            local VP = ViewportSize() / Library.DPIScale
+            local Scale = math.max(0.5, Library.DPIScale)
+            local Delta = (Vector2.new(InputObj.Position.X, InputObj.Position.Y) - StartMouse) / Scale
+            local VP = ViewportSize() / Scale
             local Min = Library.MinSize
-            local NextW = math.clamp(StartSize.X.Offset + Delta.X, Min.X, math.max(Min.X, VP.X - 24))
-            local NextH = math.clamp(StartSize.Y.Offset + Delta.Y, Min.Y, math.max(Min.Y, VP.Y - 24))
-            Target.Size = UDim2.new(StartSize.X.Scale, math.floor(NextW), StartSize.Y.Scale, math.floor(NextH))
+            local MaxW = math.max(Min.X, VP.X - 16)
+            local MaxH = math.max(Min.Y, VP.Y - 16)
+
+            local NextW = StartW
+            local NextH = StartH
+
+            if Mode == "Corner" then
+                NextW = math.clamp(StartW + Delta.X, Min.X, MaxW)
+                NextH = math.clamp(StartH + Delta.Y, Min.Y, MaxH)
+            elseif Mode == "Right" then
+                NextW = math.clamp(StartW + Delta.X, Min.X, MaxW)
+            elseif Mode == "Bottom" then
+                NextH = math.clamp(StartH + Delta.Y, Min.Y, MaxH)
+            elseif Mode == "Left" then
+                NextW = math.clamp(StartW - Delta.X, Min.X, MaxW)
+                local ActualDeltaX = (StartW - NextW) * Scale
+                Target.Position = UDim2.new(StartPos.X.Scale, StartPos.X.Offset + ActualDeltaX, StartPos.Y.Scale, StartPos.Y.Offset)
+            end
+
+            Target.Size = UDim2.fromOffset(math.floor(NextW + 0.5), math.floor(NextH + 0.5))
             if OnResize then
                 Util.SafeCall(OnResize)
             end
@@ -12112,11 +12154,13 @@ __MODULES["window/Drag"] = function()
 
         table.insert(Library.Signals, BeganConn)
         table.insert(Library.Signals, ChangedConn)
+        table.insert(Library.Signals, GlobalEndConn)
 
         Target.Destroying:Once(function()
+            StopResize()
             BeganConn:Disconnect()
             ChangedConn:Disconnect()
-            if EndConn then EndConn:Disconnect() end
+            GlobalEndConn:Disconnect()
         end)
     end
 
@@ -12931,7 +12975,7 @@ __MODULES["features/SettingsTab"] = function()
                 Default = "100%",
                 Callback = function(V)
                     local Num = tonumber(string.gsub(tostring(V), "%%", "")) or 100
-                    Screen.SetDPIScale(Num / 100)
+                    Library:SetDPIScale(Num)
                 end,
             })
 
@@ -13633,18 +13677,67 @@ __MODULES["window/Window"] = function()
         local ClearEmptyBtn = Primitives.PillButton({ Text = "Clear Search", Icon = "x", Variant = "Primary", Height = 28, ZIndex = 9, Parent = EmptySearchCard, Callback = function() SearchBox.Text = "" end })
         Cleanup:Give(ClearEmptyBtn)
 
-        -- Bottom-right Resize Grip
+        -- High-ZIndex Edge & Corner Resize Handles (Right, Bottom, Left & Bottom-Right Grip)
         local ResizeHandle = New("TextButton", {
             Name = "ResizeGrip",
             AnchorPoint = Vector2.new(1, 1),
-            Position = UDim2.new(1, -2, 1, -2),
-            Size = UDim2.fromOffset(18, 18),
+            Position = UDim2.new(1, 2, 1, 2),
+            Size = UDim2.fromOffset(24, 24),
             BackgroundTransparency = 1,
+            Text = "",
             Visible = Config.Resizable ~= false,
-            ZIndex = 12,
-            Parent = Shell,
+            ZIndex = 30,
+            Parent = Root,
         })
-        Icons.Create("move-diagonal-2", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(11, 11), ImageColor3 = "MutedColor", ImageTransparency = 0.45, ZIndex = 13, Parent = ResizeHandle })
+        local ResizeIcon = Icons.Create("move-diagonal-2", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromOffset(12, 12),
+            ImageColor3 = "MutedColor",
+            ImageTransparency = 0.45,
+            ZIndex = 31,
+            Parent = ResizeHandle,
+        })
+        ResizeHandle.MouseEnter:Connect(function()
+            Animator.Tween(ResizeIcon, { ImageColor3 = Theme.Get("AccentColor"), ImageTransparency = 0 }, "Fast")
+        end)
+        ResizeHandle.MouseLeave:Connect(function()
+            Animator.Tween(ResizeIcon, { ImageColor3 = Theme.Get("MutedColor"), ImageTransparency = 0.45 }, "Fast")
+        end)
+
+        local RightEdge = New("TextButton", {
+            Name = "ResizeRight",
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.new(1, 3, 0, 12),
+            Size = UDim2.new(0, 8, 1, -36),
+            BackgroundTransparency = 1,
+            Text = "",
+            Visible = Config.Resizable ~= false,
+            ZIndex = 28,
+            Parent = Root,
+        })
+        local BottomEdge = New("TextButton", {
+            Name = "ResizeBottom",
+            AnchorPoint = Vector2.new(0, 1),
+            Position = UDim2.new(0, 12, 1, 3),
+            Size = UDim2.new(1, -36, 0, 8),
+            BackgroundTransparency = 1,
+            Text = "",
+            Visible = Config.Resizable ~= false,
+            ZIndex = 28,
+            Parent = Root,
+        })
+        local LeftEdge = New("TextButton", {
+            Name = "ResizeLeft",
+            AnchorPoint = Vector2.new(0, 0),
+            Position = UDim2.new(0, -3, 0, 12),
+            Size = UDim2.new(0, 8, 1, -24),
+            BackgroundTransparency = 1,
+            Text = "",
+            Visible = Config.Resizable ~= false,
+            ZIndex = 28,
+            Parent = Root,
+        })
 
         --// Window Object \\--
         local SnapConfig = {
@@ -13733,6 +13826,11 @@ __MODULES["window/Window"] = function()
             end
         end
 
+        function Window:SetSize(NewSize: UDim2)
+            if typeof(NewSize) == "UDim2" then
+                Root.Size = NewSize
+            end
+        end
         function Window:ChangeTitle(Title: string) Config.Title = tostring(Title); BrandTitle.Text = Config.Title end
         function Window:FocusSearch() if not Config.DisableSearch then SetSearchExpanded(true) end end
         function Window:ClearSearch() SearchBox.Text = ""; SetSearchExpanded(false) end
@@ -13794,7 +13892,15 @@ __MODULES["window/Window"] = function()
         Drag.MakeDraggable(Root, TopBar, false, true, SnapConfig)
         Drag.MakeDraggable(Root, BrandHeader, false, true, SnapConfig)
         if Config.Resizable ~= false then
-            Drag.MakeResizable(Root, ResizeHandle)
+            local function OnWindowResized()
+                if Window.ActiveTab and Window.ActiveTab.Resize then
+                    Window.ActiveTab:Resize()
+                end
+            end
+            Drag.MakeResizable(Root, ResizeHandle, OnWindowResized, "Corner")
+            Drag.MakeResizable(Root, RightEdge, OnWindowResized, "Right")
+            Drag.MakeResizable(Root, BottomEdge, OnWindowResized, "Bottom")
+            Drag.MakeResizable(Root, LeftEdge, OnWindowResized, "Left")
         end
 
         Cleanup:Connect(UserInputService.InputBegan, function(InputObj: InputObject)

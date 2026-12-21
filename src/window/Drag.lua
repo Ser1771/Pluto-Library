@@ -351,32 +351,51 @@ function Drag.MakeDraggable(
     end)
 end
 
-function Drag.MakeResizable(Target: GuiObject, Handle: GuiObject, OnResize: (() -> ())?)
+function Drag.MakeResizable(Target: GuiObject, Handle: GuiObject, OnResize: (() -> ())?, EdgeMode: ("Corner" | "Right" | "Bottom" | "Left")?)
+    local Mode = EdgeMode or "Corner"
     local Dragging = false
+    local ActiveInput: InputObject? = nil
     local StartMouse = Vector2.zero
-    local StartSize = UDim2.new()
+    local StartW = 0
+    local StartH = 0
+    local StartPos = UDim2.new()
     local EndConn: RBXScriptConnection?
+
+    local function StopResize()
+        if not Dragging then return end
+        Dragging = false
+        ActiveInput = nil
+        if EndConn then
+            EndConn:Disconnect()
+            EndConn = nil
+        end
+    end
 
     local BeganConn = Handle.InputBegan:Connect(function(InputObj: InputObject)
         if not Input.IsClick(InputObj) then
             return
         end
         Dragging = true
+        ActiveInput = InputObj
+        local Scale = math.max(0.5, Library.DPIScale)
         StartMouse = Vector2.new(InputObj.Position.X, InputObj.Position.Y)
-        StartSize = Target.Size
+        StartW = Target.AbsoluteSize.X / Scale
+        StartH = Target.AbsoluteSize.Y / Scale
+        StartPos = Target.Position
 
-        if EndConn then
-            EndConn:Disconnect()
-        end
+        if EndConn then EndConn:Disconnect() end
         EndConn = InputObj.Changed:Connect(function()
-            if InputObj.UserInputState == Enum.UserInputState.End then
-                Dragging = false
-                if EndConn then
-                    EndConn:Disconnect()
-                    EndConn = nil
-                end
+            if InputObj.UserInputState == Enum.UserInputState.End or InputObj.UserInputState == Enum.UserInputState.Cancel then
+                StopResize()
             end
         end)
+    end)
+
+    local GlobalEndConn = UserInputService.InputEnded:Connect(function(InputObj: InputObject)
+        if not Dragging then return end
+        if InputObj == ActiveInput or InputObj.UserInputType == Enum.UserInputType.MouseButton1 or InputObj.UserInputType == Enum.UserInputType.Touch then
+            StopResize()
+        end
     end)
 
     local ChangedConn = UserInputService.InputChanged:Connect(function(InputObj: InputObject)
@@ -384,15 +403,33 @@ function Drag.MakeResizable(Target: GuiObject, Handle: GuiObject, OnResize: (() 
             return
         end
         if not Target.Visible or not Target.Parent then
-            Dragging = false
+            StopResize()
             return
         end
-        local Delta = (Vector2.new(InputObj.Position.X, InputObj.Position.Y) - StartMouse) / Library.DPIScale
-        local VP = ViewportSize() / Library.DPIScale
+        local Scale = math.max(0.5, Library.DPIScale)
+        local Delta = (Vector2.new(InputObj.Position.X, InputObj.Position.Y) - StartMouse) / Scale
+        local VP = ViewportSize() / Scale
         local Min = Library.MinSize
-        local NextW = math.clamp(StartSize.X.Offset + Delta.X, Min.X, math.max(Min.X, VP.X - 24))
-        local NextH = math.clamp(StartSize.Y.Offset + Delta.Y, Min.Y, math.max(Min.Y, VP.Y - 24))
-        Target.Size = UDim2.new(StartSize.X.Scale, math.floor(NextW), StartSize.Y.Scale, math.floor(NextH))
+        local MaxW = math.max(Min.X, VP.X - 16)
+        local MaxH = math.max(Min.Y, VP.Y - 16)
+
+        local NextW = StartW
+        local NextH = StartH
+
+        if Mode == "Corner" then
+            NextW = math.clamp(StartW + Delta.X, Min.X, MaxW)
+            NextH = math.clamp(StartH + Delta.Y, Min.Y, MaxH)
+        elseif Mode == "Right" then
+            NextW = math.clamp(StartW + Delta.X, Min.X, MaxW)
+        elseif Mode == "Bottom" then
+            NextH = math.clamp(StartH + Delta.Y, Min.Y, MaxH)
+        elseif Mode == "Left" then
+            NextW = math.clamp(StartW - Delta.X, Min.X, MaxW)
+            local ActualDeltaX = (StartW - NextW) * Scale
+            Target.Position = UDim2.new(StartPos.X.Scale, StartPos.X.Offset + ActualDeltaX, StartPos.Y.Scale, StartPos.Y.Offset)
+        end
+
+        Target.Size = UDim2.fromOffset(math.floor(NextW + 0.5), math.floor(NextH + 0.5))
         if OnResize then
             Util.SafeCall(OnResize)
         end
@@ -400,11 +437,13 @@ function Drag.MakeResizable(Target: GuiObject, Handle: GuiObject, OnResize: (() 
 
     table.insert(Library.Signals, BeganConn)
     table.insert(Library.Signals, ChangedConn)
+    table.insert(Library.Signals, GlobalEndConn)
 
     Target.Destroying:Once(function()
+        StopResize()
         BeganConn:Disconnect()
         ChangedConn:Disconnect()
-        if EndConn then EndConn:Disconnect() end
+        GlobalEndConn:Disconnect()
     end)
 end
 

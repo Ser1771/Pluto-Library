@@ -659,18 +659,67 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
     local ClearEmptyBtn = Primitives.PillButton({ Text = "Clear Search", Icon = "x", Variant = "Primary", Height = 28, ZIndex = 9, Parent = EmptySearchCard, Callback = function() SearchBox.Text = "" end })
     Cleanup:Give(ClearEmptyBtn)
 
-    -- Bottom-right Resize Grip
+    -- High-ZIndex Edge & Corner Resize Handles (Right, Bottom, Left & Bottom-Right Grip)
     local ResizeHandle = New("TextButton", {
         Name = "ResizeGrip",
         AnchorPoint = Vector2.new(1, 1),
-        Position = UDim2.new(1, -2, 1, -2),
-        Size = UDim2.fromOffset(18, 18),
+        Position = UDim2.new(1, 2, 1, 2),
+        Size = UDim2.fromOffset(24, 24),
         BackgroundTransparency = 1,
+        Text = "",
         Visible = Config.Resizable ~= false,
-        ZIndex = 12,
-        Parent = Shell,
+        ZIndex = 30,
+        Parent = Root,
     })
-    Icons.Create("move-diagonal-2", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(11, 11), ImageColor3 = "MutedColor", ImageTransparency = 0.45, ZIndex = 13, Parent = ResizeHandle })
+    local ResizeIcon = Icons.Create("move-diagonal-2", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(12, 12),
+        ImageColor3 = "MutedColor",
+        ImageTransparency = 0.45,
+        ZIndex = 31,
+        Parent = ResizeHandle,
+    })
+    ResizeHandle.MouseEnter:Connect(function()
+        Animator.Tween(ResizeIcon, { ImageColor3 = Theme.Get("AccentColor"), ImageTransparency = 0 }, "Fast")
+    end)
+    ResizeHandle.MouseLeave:Connect(function()
+        Animator.Tween(ResizeIcon, { ImageColor3 = Theme.Get("MutedColor"), ImageTransparency = 0.45 }, "Fast")
+    end)
+
+    local RightEdge = New("TextButton", {
+        Name = "ResizeRight",
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, 3, 0, 12),
+        Size = UDim2.new(0, 8, 1, -36),
+        BackgroundTransparency = 1,
+        Text = "",
+        Visible = Config.Resizable ~= false,
+        ZIndex = 28,
+        Parent = Root,
+    })
+    local BottomEdge = New("TextButton", {
+        Name = "ResizeBottom",
+        AnchorPoint = Vector2.new(0, 1),
+        Position = UDim2.new(0, 12, 1, 3),
+        Size = UDim2.new(1, -36, 0, 8),
+        BackgroundTransparency = 1,
+        Text = "",
+        Visible = Config.Resizable ~= false,
+        ZIndex = 28,
+        Parent = Root,
+    })
+    local LeftEdge = New("TextButton", {
+        Name = "ResizeLeft",
+        AnchorPoint = Vector2.new(0, 0),
+        Position = UDim2.new(0, -3, 0, 12),
+        Size = UDim2.new(0, 8, 1, -24),
+        BackgroundTransparency = 1,
+        Text = "",
+        Visible = Config.Resizable ~= false,
+        ZIndex = 28,
+        Parent = Root,
+    })
 
     --// Window Object \\--
     local SnapConfig = {
@@ -759,6 +808,11 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
         end
     end
 
+    function Window:SetSize(NewSize: UDim2)
+        if typeof(NewSize) == "UDim2" then
+            Root.Size = NewSize
+        end
+    end
     function Window:ChangeTitle(Title: string) Config.Title = tostring(Title); BrandTitle.Text = Config.Title end
     function Window:FocusSearch() if not Config.DisableSearch then SetSearchExpanded(true) end end
     function Window:ClearSearch() SearchBox.Text = ""; SetSearchExpanded(false) end
@@ -820,7 +874,15 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
     Drag.MakeDraggable(Root, TopBar, false, true, SnapConfig)
     Drag.MakeDraggable(Root, BrandHeader, false, true, SnapConfig)
     if Config.Resizable ~= false then
-        Drag.MakeResizable(Root, ResizeHandle)
+        local function OnWindowResized()
+            if Window.ActiveTab and Window.ActiveTab.Resize then
+                Window.ActiveTab:Resize()
+            end
+        end
+        Drag.MakeResizable(Root, ResizeHandle, OnWindowResized, "Corner")
+        Drag.MakeResizable(Root, RightEdge, OnWindowResized, "Right")
+        Drag.MakeResizable(Root, BottomEdge, OnWindowResized, "Bottom")
+        Drag.MakeResizable(Root, LeftEdge, OnWindowResized, "Left")
     end
 
     Cleanup:Connect(UserInputService.InputBegan, function(InputObj: InputObject)

@@ -160,7 +160,7 @@ function SettingsTab.Attach(Window: any)
             Default = "100%",
             Callback = function(V)
                 local Num = tonumber(string.gsub(tostring(V), "%%", "")) or 100
-                Screen.SetDPIScale(Num / 100)
+                Library:SetDPIScale(Num)
             end,
         })
 

@@ -130,8 +130,10 @@ function Screen.RemoveScale(Scale: UIScale)
     end
 end
 
-function Library:SetDPIScale(Percent: number)
-    local Factor = math.clamp(Percent / 100, 0.5, 2)
+function Library:SetDPIScale(Value: number)
+    local Raw = tonumber(Value) or 100
+    -- Accept both percentage (50..200) and direct scale factor (0.5..2.0)
+    local Factor = math.clamp(if Raw <= 3 then Raw else (Raw / 100), 0.5, 2)
     Library.DPIScale = Factor
     for Index = #Library.Scales, 1, -1 do
         local Entry = Library.Scales[Index]
@@ -141,6 +143,9 @@ function Library:SetDPIScale(Percent: number)
             table.remove(Library.Scales, Index)
         end
     end
+end
+Screen.SetDPIScale = function(Value: number)
+    Library:SetDPIScale(Value)
 end
 
 return Screen
