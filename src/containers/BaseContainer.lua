@@ -19,6 +19,7 @@ local DependencyBox = require("containers/DependencyBox")
 local Groupbox = require("containers/Groupbox")
 local Tabbox = require("containers/Tabbox")
 local ModuleCard = require("containers/ModuleCard")
+local Section = require("containers/Section")
 local Settings = require("elements/Settings")
 local Dialog = require("overlay/Dialog")
 local Loading = require("overlay/Loading")
@@ -156,6 +157,11 @@ function Methods:AddTabbox(Info: { [string]: any }?)
     return Tabbox.Create(self.Tab, self.Container, Info)
 end
 
+function Methods:AddSection(...: any)
+    if self.Destroyed then return nil end
+    return Section.Create(self, ...)
+end
+
 local Meta = { __index = Methods }
 
 -- Wire container metatable to all container types
@@ -163,6 +169,7 @@ DependencyBox.ContainerMeta = Meta
 Groupbox.ContainerMeta = Meta
 Tabbox.ContainerMeta = Meta
 ModuleCard.ContainerMeta = Meta
+Section.ContainerMeta = Meta
 Settings.ContainerMeta = Meta
 Dialog.ContainerMeta = Meta
 Loading.ContainerMeta = Meta

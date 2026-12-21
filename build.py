@@ -46,6 +46,7 @@ MODULES = [
     "containers/Groupbox",
     "containers/Tabbox",
     "containers/ModuleCard",
+    "containers/Section",
     "containers/BaseContainer",
     "window/Drag",
     "window/Tab",

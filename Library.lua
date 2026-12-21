@@ -711,6 +711,15 @@ __MODULES["theme/Theme"] = function()
             local Base: Font = Library.Scheme.Font
             return Font.new(Base.Family, Weight, Base.Style)
         end
+        -- Dynamically derive AccentDark & AccentDim from active AccentColor so external ThemeManagers never leave stale blue
+        if Key == "AccentDark" then
+            local Acc: Color3 = Library.Scheme.AccentColor or Theme.Defaults.AccentColor
+            return Library:GetDarkerColor(Acc):Lerp(Color3.new(0, 0, 0), 0.22)
+        elseif Key == "AccentDim" then
+            local Acc: Color3 = Library.Scheme.AccentColor or Theme.Defaults.AccentColor
+            local Pan: Color3 = Library.Scheme.PanelColor or Theme.Defaults.PanelColor
+            return Pan:Lerp(Acc, 0.18)
+        end
         local Value = Library.Scheme[Key]
         if Value == nil and Aliases[Key] then
             Value = Library.Scheme[Aliases[Key]]
@@ -986,11 +995,18 @@ __MODULES["theme/Theme"] = function()
     function Library:SetShadow(Enabled: boolean)
         Library.ShowShadow = Enabled == true
         for i = #Library._Shadows, 1, -1 do
-            local Img = Library._Shadows[i]
-            if not Img or not Img.Parent then
+            local S = Library._Shadows[i]
+            if not S or not S.Parent then
                 table.remove(Library._Shadows, i)
             else
-                Img.Visible = Library.ShowShadow
+                if S:IsA("GuiObject") then
+                    S.Visible = Library.ShowShadow
+                else
+                    pcall(function()
+                        local ShadowObj: any = S
+                        ShadowObj.Enabled = Library.ShowShadow
+                    end)
+                end
             end
         end
     end
@@ -1551,11 +1567,39 @@ __MODULES["render/Primitives"] = function()
         return Frame
     end
 
-    -- Dual-layer depth shadow: wide ambient diffusion + tight grounding contact shadow
-    function Primitives.Shadow(Parent: GuiObject, Spread: number?, Transparency: number?): ImageLabel
-        local Size = Spread or 48
+    -- Detect once whether native Roblox UIShadow is available on this client
+    local HasNativeUIShadow = pcall(function()
+        local Test = Instance.new("UIShadow")
+        Test:Destroy()
+    end)
+    Primitives.HasNativeUIShadow = HasNativeUIShadow
+
+    -- Native Roblox UIShadow (matches parent shape/UICorner cleanly) with dual-layer ImageLabel fallback
+    function Primitives.Shadow(Parent: GuiObject, Spread: number?, Transparency: number?): Instance
+        local Size = Spread or 36
         local BaseT = Transparency or 0.42
         Library._Shadows = Library._Shadows or {}
+
+        if HasNativeUIShadow then
+            local Ok, Shadow = pcall(Instance.new, "UIShadow")
+            if Ok and Shadow then
+                pcall(function()
+                    local S: any = Shadow
+                    S.Color = Color3.new(0, 0, 0)
+                    S.BlurRadius = UDim.new(0, math.clamp(math.floor(Size * 0.48), 8, 32))
+                    S.Spread = UDim2.fromOffset(2, 2)
+                    S.Offset = UDim2.fromOffset(0, 4)
+                    S.Transparency = math.clamp(BaseT, 0.15, 0.85)
+                    S.Inset = false
+                    S.ShowBehindParent = true
+                    S.Enabled = Library.ShowShadow ~= false
+                end)
+                Shadow.Name = "PlutoShadow"
+                Shadow.Parent = Parent
+                table.insert(Library._Shadows, Shadow)
+                return Shadow
+            end
+        end
 
         local Ambient = New("ImageLabel", {
             Name = "AmbientShadow",
@@ -6392,12 +6436,19 @@ __MODULES["elements/Slider"] = function()
         })
         Create.Corner(Fill, "full")
 
+        local function MakeAccentSequence(): ColorSequence
+            local Base: Color3 = Theme.Get("AccentColor")
+            local DarkEnd = Base:Lerp(Color3.new(0, 0, 0), 0.34)
+            local LightEnd = Base:Lerp(Color3.new(1, 1, 1), 0.22)
+            return ColorSequence.new({
+                ColorSequenceKeypoint.new(0, DarkEnd),
+                ColorSequenceKeypoint.new(0.55, Base),
+                ColorSequenceKeypoint.new(1, LightEnd),
+            })
+        end
+
         local FillGrad = New("UIGradient", {
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Theme.Get("AccentDark")),
-                ColorSequenceKeypoint.new(0.55, Theme.Get("AccentColor")),
-                ColorSequenceKeypoint.new(1, Library:GetLighterColor(Theme.Get("AccentColor"))),
-            }),
+            Color = MakeAccentSequence(),
             Parent = Fill,
         })
 
@@ -6462,11 +6513,7 @@ __MODULES["elements/Slider"] = function()
                 Animator.Tween(Fill, { Size = TargetSize }, "Bounce")
             end
 
-            FillGrad.Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Theme.Get("AccentDark")),
-                ColorSequenceKeypoint.new(0.55, Theme.Get("AccentColor")),
-                ColorSequenceKeypoint.new(1, Library:GetLighterColor(Theme.Get("AccentColor"))),
-            })
+            FillGrad.Color = MakeAccentSequence()
         end
 
         function Obj:SetValue(Val: number)
@@ -7178,19 +7225,39 @@ __MODULES["elements/Dropdown"] = function()
             end
         end
 
-        --// Sticky Floating Droplist \\--
+        --// Sleek Floating Droplist (Sticky, Bouncy Pop-in, Ancestor-Safe) \\--
         local DropOpen = false
+        local LastCloseAt = 0
         local DropMaid = Maid.new()
         local DropPanel: Frame? = nil
         local DropRowsHost: ScrollingFrame? = nil
         local DropSearchBox: TextBox? = nil
         local DropCountLbl: TextLabel? = nil
+        local CurrentPanelH = 120
         local Hovered = false
+
+        local function IsTriggerReallyVisible(): boolean
+            if not Trigger or not Trigger.Parent then return false end
+            local Cur: Instance? = Trigger
+            while Cur do
+                if Cur:IsA("GuiObject") and not Cur.Visible then
+                    return false
+                end
+                if Cur:IsA("ScreenGui") then
+                    return Cur.Enabled
+                end
+                Cur = Cur.Parent
+            end
+            return false
+        end
 
         local function PaintTrigger()
             if Obj.Destroyed or Library.Unloaded then return end
             local Dis = Obj.Disabled
             TriggerStroke.Transparency = if Library.HoverOutline and (DropOpen or Hovered) and not Dis then 0.35 else 1
+            Animator.Tween(Trigger, {
+                BackgroundColor3 = if DropOpen and not Dis then Theme.Get("AccentDim") else Theme.Get("MainColor"),
+            }, "Fast")
             Animator.Tween(Chevron, {
                 Rotation = if DropOpen then 180 else 0,
                 ImageColor3 = if DropOpen or Hovered then Theme.Get("AccentColor") else Theme.Get("MutedColor"),
@@ -7200,6 +7267,7 @@ __MODULES["elements/Dropdown"] = function()
         local function CloseDrop()
             if not DropOpen then return end
             DropOpen = false
+            LastCloseAt = os.clock()
             DropMaid:Clean()
             if DropPanel then
                 DropPanel:Destroy()
@@ -7220,6 +7288,9 @@ __MODULES["elements/Dropdown"] = function()
             local Query = if DropSearchBox then string.lower(Util.Trim(DropSearchBox.Text or "")) else ""
             local VisibleCount = 0
             local TotalItems = 0
+            local AccentCol: Color3 = Theme.Get("AccentColor")
+            local PanelCol: Color3 = Theme.Get("PanelColor")
+            local SelectedBg = PanelCol:Lerp(AccentCol, 0.20)
 
             for i, Val in Obj.Values do
                 if IsDivider(Val) then
@@ -7236,7 +7307,7 @@ __MODULES["elements/Dropdown"] = function()
                             ZIndex = DropRowsHost.ZIndex + 1,
                             Parent = DropRowsHost,
                         })
-                        Create.Padding(Div, 2, 6, 0, 6)
+                        Create.Padding(Div, 2, 8, 0, 8)
                     end
                     continue
                 end
@@ -7254,19 +7325,20 @@ __MODULES["elements/Dropdown"] = function()
 
                 local Row = New("TextButton", {
                     Name = "Opt_" .. tostring(i),
-                    BackgroundColor3 = if Selected then "AccentDim" else "MainColor",
-                    BackgroundTransparency = if Selected then 0.15 else 1,
-                    Size = UDim2.new(1, 0, 0, 28),
+                    BackgroundColor3 = if Selected then SelectedBg else Theme.Get("MainColor"),
+                    BackgroundTransparency = if Selected then 0.08 else 1,
+                    Size = UDim2.new(1, 0, 0, 30),
                     LayoutOrder = i,
                     ZIndex = DropRowsHost.ZIndex + 1,
                     Parent = DropRowsHost,
                 })
-                Create.Corner(Row, 6)
-                Create.Padding(Row, 0, 8, 0, 8)
+                Create.Corner(Row, 7)
+                Create.Padding(Row, 0, 10, 0, 10)
 
+                -- Glowing left indicator pill on selected row
                 local AccentBar = New("Frame", {
                     AnchorPoint = Vector2.new(0, 0.5),
-                    Position = UDim2.new(0, -4, 0.5, 0),
+                    Position = UDim2.new(0, -5, 0.5, 0),
                     Size = UDim2.fromOffset(3, 14),
                     BackgroundColor3 = "AccentColor",
                     Visible = Selected,
@@ -7290,9 +7362,9 @@ __MODULES["elements/Dropdown"] = function()
 
                 New("TextLabel", {
                     Position = UDim2.fromOffset(TextOffset, 0),
-                    Size = UDim2.new(1, -(TextOffset + 20), 1, 0),
+                    Size = UDim2.new(1, -(TextOffset + 22), 1, 0),
                     Text = LabelText,
-                    FontFace = if Selected then "FontSemi" else "FontRegular",
+                    FontFace = if Selected then "FontSemi" else "FontMedium",
                     TextColor3 = if Selected then "FontColor" else "MutedColor",
                     TextTransparency = if IsDis then 0.6 else 0,
                     TextSize = 12,
@@ -7315,7 +7387,7 @@ __MODULES["elements/Dropdown"] = function()
 
                 Row.MouseEnter:Connect(function()
                     if not Selected and not IsDis then
-                        Animator.Tween(Row, { BackgroundTransparency = 0.55 }, "Fast")
+                        Animator.Tween(Row, { BackgroundTransparency = 0.38 }, "Fast")
                     end
                 end)
                 Row.MouseLeave:Connect(function()
@@ -7348,7 +7420,7 @@ __MODULES["elements/Dropdown"] = function()
 
             if VisibleCount == 0 then
                 New("TextLabel", {
-                    Size = UDim2.new(1, 0, 0, 28),
+                    Size = UDim2.new(1, 0, 0, 30),
                     Text = "No matching options",
                     FontFace = "FontRegular",
                     TextColor3 = "MutedColor",
@@ -7359,88 +7431,128 @@ __MODULES["elements/Dropdown"] = function()
             end
 
             if DropCountLbl then
-                DropCountLbl.Text = tostring(Obj:GetActiveValues(true)) .. "/" .. tostring(TotalItems)
+                DropCountLbl.Text = tostring(Obj:GetActiveValues(true)) .. " / " .. tostring(TotalItems)
             end
 
             local MaxVis = Config.MaxVisible or 6
-            local ListH = math.clamp(math.max(1, VisibleCount) * 30 + 8, 36, MaxVis * 30 + 8)
+            local RowCount = math.max(1, VisibleCount)
+            local ListH = math.clamp(RowCount * 33 + 6, 38, MaxVis * 33 + 6)
+            local ExtraH = (if Obj.Searchable then 38 else 0) + (if (Obj.Multi or Obj.Expandable) then 34 else 0) + 12
+            CurrentPanelH = ListH + ExtraH
             DropRowsHost.Size = UDim2.new(1, 0, 0, ListH)
+            DropPanel.Size = UDim2.fromOffset(DropPanel.Size.X.Offset, CurrentPanelH)
         end
 
         local function OpenDrop()
             if Obj.Destroyed or Obj.Disabled then return end
             if DropOpen then CloseDrop(); return end
+            if os.clock() - LastCloseAt < 0.08 then return end
             DropOpen = true
             PaintTrigger()
 
+            local InitW = math.max(180, math.floor(Trigger.AbsoluteSize.X / math.max(0.5, Library.DPIScale)))
             local Panel = New("Frame", {
                 Name = "PlutoDropList_" .. tostring(Idx),
-                AutomaticSize = Enum.AutomaticSize.Y,
                 BackgroundColor3 = "PanelColor",
-                BackgroundTransparency = 0.04,
-                Size = UDim2.fromOffset(math.max(160, Trigger.AbsoluteSize.X / Library.DPIScale), 0),
-                ClipsDescendants = true,
+                BackgroundTransparency = 0.03,
+                Size = UDim2.fromOffset(InitW, 120),
+                ClipsDescendants = false,
                 ZIndex = 180,
                 Parent = Library.Layers.Popups,
             })
-            Screen.AddScale(Panel)
+            local PopScale = Screen.AddScale(Panel)
             Create.Corner(Panel, 10)
-            Create.Stroke(Panel, "OutlineColor", 0.14, 1)
-            Primitives.Shadow(Panel, 34, 0.42)
+            Primitives.Shadow(Panel, 30, 0.36)
+            Primitives.Bevel(Panel, 0.88)
             Theme.RegisterUIBlur(Panel)
-            Create.List(Panel, Enum.FillDirection.Vertical, 0)
+
+            local Inner = New("Frame", {
+                BackgroundTransparency = 1,
+                Size = UDim2.fromScale(1, 1),
+                ClipsDescendants = true,
+                ZIndex = 181,
+                Parent = Panel,
+            })
+            Create.Corner(Inner, 10)
+            Create.Padding(Inner, 6, 6, 6, 6)
+            Create.List(Inner, Enum.FillDirection.Vertical, 5)
             DropPanel = Panel
 
-            -- Optional Header Toolbar (Search + All/Clear + Expand to Grid Modal)
-            local ShowTopBar = Obj.Searchable or Obj.Multi or Obj.Expandable
-            if ShowTopBar then
-                local TopBar = New("Frame", {
+            -- Sleek recessed search bar (only when Searchable = true)
+            if Obj.Searchable then
+                local SearchPill = New("Frame", {
                     BackgroundColor3 = "BackgroundColor",
-                    BackgroundTransparency = 0.35,
-                    Size = UDim2.new(1, 0, 0, 32),
+                    BackgroundTransparency = 0.25,
+                    Size = UDim2.new(1, 0, 0, 30),
                     LayoutOrder = 0,
-                    ZIndex = 181,
-                    Parent = Panel,
+                    ZIndex = 182,
+                    Parent = Inner,
                 })
-                Create.Padding(TopBar, 0, 8, 0, 8)
-                Create.List(TopBar, Enum.FillDirection.Horizontal, 5, { VerticalAlignment = Enum.VerticalAlignment.Center })
+                Create.Corner(SearchPill, 7)
+                Create.Padding(SearchPill, 0, 8, 0, 9)
+                Icons.Create("search", {
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    Position = UDim2.new(0, 0, 0.5, 0),
+                    Size = UDim2.fromOffset(12, 12),
+                    ImageColor3 = "MutedColor",
+                    ZIndex = 183,
+                    Parent = SearchPill,
+                })
+                local SB = New("TextBox", {
+                    Position = UDim2.fromOffset(18, 0),
+                    Size = UDim2.new(1, -18, 1, 0),
+                    PlaceholderText = "Search...",
+                    FontFace = "FontRegular",
+                    TextSize = 11,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ZIndex = 183,
+                    Parent = SearchPill,
+                })
+                DropSearchBox = SB
+                DropMaid:Give(SB:GetPropertyChangedSignal("Text"):Connect(RebuildDropRows))
+            end
 
-                if Obj.Searchable then
-                    Icons.Create("search", {
-                        Size = UDim2.fromOffset(12, 12),
-                        ImageColor3 = "MutedColor",
-                        LayoutOrder = 0,
-                        ZIndex = 182,
-                        Parent = TopBar,
-                    })
-                    local SB = New("TextBox", {
-                        Size = UDim2.new(1, 0, 1, 0),
-                        PlaceholderText = "Search...",
-                        FontFace = "FontRegular",
-                        TextSize = 11,
-                        TextXAlignment = Enum.TextXAlignment.Left,
-                        LayoutOrder = 1,
-                        ZIndex = 182,
-                        Parent = TopBar,
-                    })
-                    New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = SB })
-                    DropSearchBox = SB
-                    DropMaid:Give(SB:GetPropertyChangedSignal("Text"):Connect(RebuildDropRows))
-                else
-                    local Count = New("TextLabel", {
-                        Size = UDim2.new(1, 0, 1, 0),
-                        Text = "",
-                        FontFace = "FontSemi",
-                        TextColor3 = "MutedColor",
-                        TextSize = 10,
-                        TextXAlignment = Enum.TextXAlignment.Left,
-                        LayoutOrder = 1,
-                        ZIndex = 182,
-                        Parent = TopBar,
-                    })
-                    New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = Count })
-                    DropCountLbl = Count
-                end
+            -- Scrollable Rows Area
+            local RowsHost = New("ScrollingFrame", {
+                AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                CanvasSize = UDim2.new(),
+                Size = UDim2.new(1, 0, 0, 100),
+                ScrollBarThickness = 0,
+                LayoutOrder = 1,
+                ZIndex = 182,
+                Parent = Inner,
+            })
+            Create.Padding(RowsHost, 2, 2, 2, 2)
+            Create.List(RowsHost, Enum.FillDirection.Vertical, 3)
+            DropRowsHost = RowsHost
+
+            -- Clean Bottom Footer (only when Multi or Expandable)
+            if Obj.Multi or Obj.Expandable then
+                local Footer = New("Frame", {
+                    BackgroundColor3 = "BackgroundColor",
+                    BackgroundTransparency = 0.45,
+                    Size = UDim2.new(1, 0, 0, 28),
+                    LayoutOrder = 2,
+                    ZIndex = 182,
+                    Parent = Inner,
+                })
+                Create.Corner(Footer, 7)
+                Create.Padding(Footer, 0, 6, 0, 8)
+                Create.List(Footer, Enum.FillDirection.Horizontal, 5, { VerticalAlignment = Enum.VerticalAlignment.Center })
+
+                local Count = New("TextLabel", {
+                    Size = UDim2.new(1, 0, 1, 0),
+                    Text = "",
+                    FontFace = "FontSemi",
+                    TextColor3 = "MutedColor",
+                    TextSize = 10,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    LayoutOrder = 0,
+                    ZIndex = 183,
+                    Parent = Footer,
+                })
+                New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = Count })
+                DropCountLbl = Count
 
                 if Obj.Multi then
                     local function Mini(Cap: string, Order: number, Fn: () -> ())
@@ -7450,23 +7562,23 @@ __MODULES["elements/Dropdown"] = function()
                             Size = UDim2.fromOffset(0, 20),
                             Text = Cap,
                             FontFace = "FontSemi",
-                            TextColor3 = "MutedColor",
+                            TextColor3 = "FontColor",
                             TextSize = 10,
                             LayoutOrder = Order,
-                            ZIndex = 182,
-                            Parent = TopBar,
+                            ZIndex = 183,
+                            Parent = Footer,
                         })
                         Create.Corner(B, 5)
-                        Create.Padding(B, 0, 6, 0, 6)
+                        Create.Padding(B, 0, 7, 0, 7)
                         DropMaid:Give(B.MouseButton1Click:Connect(Fn))
                     end
-                    Mini("All", 2, function()
+                    Mini("All", 1, function()
                         for _, V in Obj.Values do
                             if not IsDivider(V) and not DisabledSet[V] then Obj.Value[V] = true end
                         end
                         Obj:Display(); RebuildDropRows(); FireChanged()
                     end)
-                    Mini("Clear", 3, function()
+                    Mini("Clear", 2, function()
                         table.clear(Obj.Value)
                         if not Obj.AllowNull then
                             for _, V in Obj.Values do
@@ -7483,9 +7595,9 @@ __MODULES["elements/Dropdown"] = function()
                         Size = 20,
                         IconSize = 11,
                         Filled = false,
-                        LayoutOrder = 4,
-                        ZIndex = 182,
-                        Parent = TopBar,
+                        LayoutOrder = 3,
+                        ZIndex = 183,
+                        Parent = Footer,
                         Callback = function()
                             CloseDrop()
                             Obj:OpenExtendModal()
@@ -7493,35 +7605,20 @@ __MODULES["elements/Dropdown"] = function()
                     })
                     DropMaid:Give(ExpBtn)
                 end
-
-                New("Frame", {
-                    BackgroundColor3 = "OutlineColor",
-                    BackgroundTransparency = 0.5,
-                    Size = UDim2.new(1, 0, 0, 1),
-                    LayoutOrder = 1,
-                    ZIndex = 181,
-                    Parent = Panel,
-                })
             end
-
-            local RowsHost = New("ScrollingFrame", {
-                AutomaticCanvasSize = Enum.AutomaticSize.Y,
-                CanvasSize = UDim2.new(),
-                Size = UDim2.new(1, 0, 0, 120),
-                ScrollBarThickness = 0,
-                LayoutOrder = 2,
-                ZIndex = 181,
-                Parent = Panel,
-            })
-            Create.Padding(RowsHost, 4, 5, 4, 5)
-            Create.List(RowsHost, Enum.FillDirection.Vertical, 2)
-            DropRowsHost = RowsHost
 
             RebuildDropRows()
 
-            -- Sticky live position tracking (auto-flips upward if near bottom of viewport)
+            -- Bouncy pop-in animation
+            if Library.Animations.Enabled then
+                local TargetS = Library.DPIScale
+                PopScale.Scale = TargetS * 0.92
+                Animator.Tween(PopScale, { Scale = TargetS }, "Bounce")
+            end
+
+            -- Sticky live position tracking (deterministic height + auto-flip + ancestor visibility guard)
             local function SyncPos()
-                if not DropPanel or not Trigger or not Trigger.Parent or not Trigger.Visible then
+                if not DropPanel or not IsTriggerReallyVisible() then
                     CloseDrop()
                     return
                 end
@@ -7529,13 +7626,13 @@ __MODULES["elements/Dropdown"] = function()
                 local Scale = math.max(0.5, Library.DPIScale)
                 local Pos = Trigger.AbsolutePosition
                 local Sz = Trigger.AbsoluteSize
-                local PanelW = math.max(160, Sz.X / Scale)
-                local PanelH = DropPanel.AbsoluteSize.Y
-                local BelowY = Pos.Y + Sz.Y + 5
-                local AboveY = Pos.Y - PanelH - 5
-                local UseY = if (BelowY + PanelH > VP.Y - 12 and AboveY > 12) then AboveY else BelowY
-                DropPanel.Size = UDim2.fromOffset(PanelW, 0)
-                DropPanel.Position = UDim2.fromOffset(math.clamp(Pos.X, 8, VP.X - PanelW * Scale - 8), UseY)
+                local PanelW = math.max(180, math.floor(Sz.X / Scale))
+                local ScaledH = CurrentPanelH * Scale
+                local BelowY = Pos.Y + Sz.Y + 6
+                local AboveY = Pos.Y - ScaledH - 6
+                local UseY = if (BelowY + ScaledH > VP.Y - 10 and AboveY > 10) then AboveY else BelowY
+                DropPanel.Size = UDim2.fromOffset(PanelW, CurrentPanelH)
+                DropPanel.Position = UDim2.fromOffset(math.clamp(Pos.X, 8, math.max(8, VP.X - PanelW * Scale - 8)), math.max(8, UseY))
             end
             SyncPos()
             DropMaid:Give(RunService.RenderStepped:Connect(SyncPos))
@@ -11170,6 +11267,265 @@ __MODULES["containers/ModuleCard"] = function()
     return ModuleCard
 end
 
+__MODULES["containers/Section"] = function()
+    --[[
+        containers/Section
+        Lightweight collapsible section container for Groupboxes & ModuleCards
+        (clean alternative to nested groupboxes):
+          - Supports Title, Description, Icon, Collapsible (default true), Collapsed
+          - Full BaseContainer element builder API (:AddToggle, :AddSlider, :AddDropdown, etc.)
+          - Bouncy chevron animation & automatic parent Groupbox height sync
+    ]]
+
+    local Library = __require("core/Context")
+    local Create = __require("render/Create")
+    local Icons = __require("render/Icons")
+    local Animator = __require("anim/Animator")
+    local Maid = __require("core/Maid")
+
+    local New = Create.New
+
+    local Section = {}
+    Section.ContainerMeta = nil -- assigned by containers/BaseContainer
+
+    function Section.Create(ParentContainer: any, ...: any)
+        local First, Second = select(1, ...), select(2, ...)
+        local Config: { [string]: any }
+        if typeof(First) == "table" then
+            Config = First
+        else
+            Config = {
+                Title = tostring(First or "Section"),
+                Icon = Second,
+            }
+        end
+
+        local Title = Config.Title or Config.Name or "Section"
+        local Description = Config.Description or Config.Desc
+        local Icon = Config.Icon or Config.IconName
+        local Collapsible = Config.Collapsible ~= false
+        local Collapsed = Config.Collapsed == true
+        local Visible = Config.Visible ~= false
+
+        local Cleanup = Maid.new()
+
+        local Wrapper = New("Frame", {
+            Name = "Section_" .. tostring(Title),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundColor3 = "BackgroundColor",
+            BackgroundTransparency = 0.48,
+            Size = UDim2.fromScale(1, 0),
+            Visible = Visible,
+            ZIndex = (ParentContainer.Container.ZIndex or 1) + 1,
+            Parent = ParentContainer.Container,
+        })
+        Create.Corner(Wrapper, 8)
+        Create.Padding(Wrapper, 8, 10, 8, 10)
+        Create.List(Wrapper, Enum.FillDirection.Vertical, 6)
+
+        -- Clickable Header
+        local HeaderBtn = New("TextButton", {
+            Name = "Header",
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 0),
+            Text = "",
+            AutoButtonColor = false,
+            Active = Collapsible,
+            LayoutOrder = 0,
+            ZIndex = Wrapper.ZIndex + 1,
+            Parent = Wrapper,
+        })
+        Create.List(HeaderBtn, Enum.FillDirection.Horizontal, 7, { VerticalAlignment = Enum.VerticalAlignment.Center })
+
+        if Icon then
+            Icons.Create(Icon, {
+                Size = UDim2.fromOffset(14, 14),
+                ImageColor3 = "AccentColor",
+                LayoutOrder = 0,
+                ZIndex = HeaderBtn.ZIndex + 1,
+                Parent = HeaderBtn,
+            })
+        end
+
+        local TextCol = New("Frame", {
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 0),
+            LayoutOrder = 1,
+            ZIndex = HeaderBtn.ZIndex + 1,
+            Parent = HeaderBtn,
+        })
+        New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = TextCol })
+        Create.List(TextCol, Enum.FillDirection.Vertical, 1)
+
+        local TitleLabel = New("TextLabel", {
+            AutomaticSize = Enum.AutomaticSize.Y,
+            Size = UDim2.fromScale(1, 0),
+            Text = Title,
+            FontFace = "FontBold",
+            TextColor3 = "FontColor",
+            TextSize = 12,
+            TextWrapped = true,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = TextCol.ZIndex + 1,
+            Parent = TextCol,
+        })
+
+        local DescLabel = New("TextLabel", {
+            AutomaticSize = Enum.AutomaticSize.Y,
+            Size = UDim2.fromScale(1, 0),
+            Text = Description or "",
+            FontFace = "FontRegular",
+            TextColor3 = "MutedColor",
+            TextSize = 10,
+            TextWrapped = true,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Visible = typeof(Description) == "string" and Description ~= "",
+            LayoutOrder = 1,
+            ZIndex = TextCol.ZIndex + 1,
+            Parent = TextCol,
+        })
+
+        local Chevron: ImageLabel? = nil
+        if Collapsible then
+            Chevron = Icons.Create("chevron-down", {
+                Size = UDim2.fromOffset(13, 13),
+                ImageColor3 = "MutedColor",
+                Rotation = if Collapsed then -90 else 0,
+                LayoutOrder = 2,
+                ZIndex = HeaderBtn.ZIndex + 1,
+                Parent = HeaderBtn,
+            })
+        end
+
+        -- Subtle tapered divider under header
+        local Rule = New("Frame", {
+            BackgroundColor3 = "AccentColor",
+            BackgroundTransparency = 0.72,
+            Size = UDim2.new(1, 0, 0, 1),
+            Visible = not Collapsed,
+            LayoutOrder = 1,
+            ZIndex = Wrapper.ZIndex + 1,
+            Parent = Wrapper,
+        })
+        New("UIGradient", {
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0),
+                NumberSequenceKeypoint.new(0.65, 0.45),
+                NumberSequenceKeypoint.new(1, 1),
+            }),
+            Parent = Rule,
+        })
+
+        -- Section Body
+        local Body = New("Frame", {
+            Name = "Body",
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 0),
+            Visible = not Collapsed,
+            LayoutOrder = 2,
+            ZIndex = Wrapper.ZIndex + 1,
+            Parent = Wrapper,
+        })
+        Create.Padding(Body, 2, 0, 2, 0)
+        local BodyList = Create.List(Body, Enum.FillDirection.Vertical, 7)
+
+        local Obj = {
+            Type = "Section",
+            Name = Title,
+            Text = Title,
+            Description = Description,
+            Tab = ParentContainer.Tab,
+            Parent = ParentContainer,
+            Holder = Wrapper,
+            Container = Body,
+            TextLabel = TitleLabel,
+            Collapsible = Collapsible,
+            Collapsed = Collapsed,
+            Visible = Visible,
+            Elements = {},
+            DependencyBoxes = {},
+            Destroyed = false,
+            Maid = Cleanup,
+        }
+
+        function Obj:Resize()
+            if Obj.Destroyed then return end
+            if ParentContainer.Resize then
+                ParentContainer:Resize()
+            end
+        end
+
+        function Obj:SetCollapsed(State: boolean)
+            if not Obj.Collapsible then return end
+            Obj.Collapsed = State == true
+            Rule.Visible = not Obj.Collapsed
+            Body.Visible = not Obj.Collapsed
+            if Chevron then
+                Animator.Tween(Chevron, { Rotation = if Obj.Collapsed then -90 else 0 }, "Bounce")
+            end
+            task.defer(function() Obj:Resize() end)
+        end
+
+        function Obj:ToggleCollapsed()
+            Obj:SetCollapsed(not Obj.Collapsed)
+        end
+
+        function Obj:SetTitle(NewTitle: string)
+            Obj.Name = tostring(NewTitle)
+            Obj.Text = Obj.Name
+            TitleLabel.Text = Obj.Name
+        end
+
+        function Obj:SetDescription(NewDesc: string?)
+            Obj.Description = NewDesc
+            DescLabel.Text = NewDesc or ""
+            DescLabel.Visible = typeof(NewDesc) == "string" and NewDesc ~= ""
+            task.defer(function() Obj:Resize() end)
+        end
+
+        function Obj:SetVisible(V: boolean)
+            Obj.Visible = V == true
+            Wrapper.Visible = Obj.Visible
+            task.defer(function() Obj:Resize() end)
+        end
+
+        function Obj:Destroy()
+            if Obj.Destroyed then return end
+            Obj.Destroyed = true
+            Cleanup:Clean()
+            Wrapper:Destroy()
+            local i = table.find(ParentContainer.Elements, Obj)
+            if i then table.remove(ParentContainer.Elements, i) end
+            if ParentContainer.Resize then ParentContainer:Resize() end
+        end
+
+        if Collapsible then
+            Cleanup:Give(HeaderBtn.MouseButton1Click:Connect(function()
+                Obj:ToggleCollapsed()
+            end))
+        end
+
+        Cleanup:Give(BodyList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+            Obj:Resize()
+        end))
+
+        if Section.ContainerMeta then
+            setmetatable(Obj, Section.ContainerMeta)
+        end
+
+        table.insert(ParentContainer.Elements, Obj)
+        task.defer(function() Obj:Resize() end)
+
+        local _ = Library
+        return Obj
+    end
+
+    return Section
+end
+
 __MODULES["containers/BaseContainer"] = function()
     --[[
         containers/BaseContainer
@@ -11192,6 +11548,7 @@ __MODULES["containers/BaseContainer"] = function()
     local Groupbox = __require("containers/Groupbox")
     local Tabbox = __require("containers/Tabbox")
     local ModuleCard = __require("containers/ModuleCard")
+    local Section = __require("containers/Section")
     local Settings = __require("elements/Settings")
     local Dialog = __require("overlay/Dialog")
     local Loading = __require("overlay/Loading")
@@ -11329,6 +11686,11 @@ __MODULES["containers/BaseContainer"] = function()
         return Tabbox.Create(self.Tab, self.Container, Info)
     end
 
+    function Methods:AddSection(...: any)
+        if self.Destroyed then return nil end
+        return Section.Create(self, ...)
+    end
+
     local Meta = { __index = Methods }
 
     -- Wire container metatable to all container types
@@ -11336,6 +11698,7 @@ __MODULES["containers/BaseContainer"] = function()
     Groupbox.ContainerMeta = Meta
     Tabbox.ContainerMeta = Meta
     ModuleCard.ContainerMeta = Meta
+    Section.ContainerMeta = Meta
     Settings.ContainerMeta = Meta
     Dialog.ContainerMeta = Meta
     Loading.ContainerMeta = Meta
@@ -11890,7 +12253,7 @@ __MODULES["window/Tab"] = function()
         local PageGrad: UIGradient?
 
         if IsSub then
-            -- Horizontal Page / Category Card inside ParentTab's Page Strip (with sibling depth shadow + bevel)
+            -- Horizontal Page / Category Card inside ParentTab's Page Strip
             local CardSlot = New("Frame", {
                 Name = "PageSlot_" .. tostring(Config.Name),
                 AutomaticSize = Enum.AutomaticSize.X,
@@ -11900,7 +12263,6 @@ __MODULES["window/Tab"] = function()
                 ZIndex = 6,
                 Parent = ParentTab._PageStripList,
             })
-            Primitives.Shadow(CardSlot, 18, 0.58)
 
             NavBtn = New("TextButton", {
                 Name = "PageCard_" .. tostring(Config.Name),
@@ -11915,13 +12277,14 @@ __MODULES["window/Tab"] = function()
             })
             Create.Corner(NavBtn, 9)
             Create.Padding(NavBtn, 0, 14, 0, 12)
+            Primitives.Shadow(if Primitives.HasNativeUIShadow then NavBtn else CardSlot, 16, 0.56)
             Primitives.Bevel(NavBtn, 0.88)
 
             PageGrad = New("UIGradient", {
                 Rotation = 0,
                 Color = ColorSequence.new({
                     ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-                    ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 208, 248)),
+                    ColorSequenceKeypoint.new(1, Color3.fromRGB(225, 230, 240)),
                 }),
                 Enabled = false,
                 Parent = NavBtn,
@@ -12661,7 +13024,7 @@ __MODULES["window/Window"] = function()
         SnapAvoidCoreGui = true,
         DisableSearch = false,
         GlobalSearch = true,
-        SearchPlaceholder = "Search modules & controls...",
+        SearchPlaceholder = "Search...",
         ShowCustomCursor = false,
         UnlockMouseWhileOpen = true,
         ToggleKeybind = Enum.KeyCode.RightControl,
@@ -12730,7 +13093,6 @@ __MODULES["window/Window"] = function()
             Parent = Library.Layers.Windows,
         })
         local WindowScale = Screen.AddScale(Root)
-        Primitives.Shadow(Root, 56, 0.36)
 
         local Shell = New("Frame", {
             Name = "PlutoShell",
@@ -12744,6 +13106,7 @@ __MODULES["window/Window"] = function()
         local ShellCorner = Create.Corner(Shell, Config.CornerRadius or 12)
         table.insert(Library._Corners, { Corner = ShellCorner, Scale = 1 })
         Create.Stroke(Shell, "OutlineColor", 0.18, 1)
+        Primitives.Shadow(if Primitives.HasNativeUIShadow then Shell else Root, 52, 0.36)
         Primitives.Bevel(Shell, 0.86)
         Theme.RegisterUIBlur(Shell)
 
@@ -12855,15 +13218,19 @@ __MODULES["window/Window"] = function()
         Create.Padding(SidebarScroll, 4, 10, 12, 10)
         Create.List(SidebarScroll, Enum.FillDirection.Vertical, 4)
 
-        local Sections: { [string]: { Header: TextLabel, Container: Frame } } = {}
+        local Sections: { [string]: { Header: GuiObject, Container: Frame, Handle: any } } = {}
         local SectionOrder = 0
 
-        local function EnsureSection(SectionName: string?): Frame
+        local function EnsureSection(SectionName: string?, Options: { Collapsible: boolean?, Collapsed: boolean? }?): (Frame, any)
             local Key = if typeof(SectionName) == "string" and SectionName ~= "" then SectionName else "_Default"
             if Sections[Key] then
-                return Sections[Key].Container
+                return Sections[Key].Container, Sections[Key].Handle
             end
             SectionOrder += 1
+
+            local Opt = Options or {}
+            local Collapsible = Opt.Collapsible ~= false
+            local Collapsed = Opt.Collapsed == true
 
             local SecWrap = New("Frame", {
                 Name = "Section_" .. Key,
@@ -12876,37 +13243,87 @@ __MODULES["window/Window"] = function()
             })
             Create.List(SecWrap, Enum.FillDirection.Vertical, 3)
 
-            local HeaderLbl: TextLabel
-            if Key ~= "_Default" then
-                HeaderLbl = New("TextLabel", {
-                    Size = UDim2.new(1, 0, 0, 20),
-                    Text = string.upper(Key),
-                    FontFace = "FontBold",
-                    TextColor3 = "MutedColor",
-                    TextTransparency = 0.25,
-                    TextSize = 10,
-                    TextXAlignment = Enum.TextXAlignment.Left,
-                    LayoutOrder = 0,
-                    ZIndex = 6,
-                    Parent = SecWrap,
-                })
-                Create.Padding(HeaderLbl, 6, 0, 0, 8)
-            else
-                HeaderLbl = New("TextLabel", { Visible = false, Size = UDim2.new(), Parent = SecWrap })
-            end
-
             local ItemsHost = New("Frame", {
                 AutomaticSize = Enum.AutomaticSize.Y,
                 BackgroundTransparency = 1,
                 Size = UDim2.fromScale(1, 0),
+                Visible = not Collapsed,
                 LayoutOrder = 1,
                 ZIndex = 6,
                 Parent = SecWrap,
             })
             Create.List(ItemsHost, Enum.FillDirection.Vertical, 2)
 
-            Sections[Key] = { Header = HeaderLbl, Container = ItemsHost }
-            return ItemsHost
+            local HeaderObj: GuiObject
+            local ChevronImg: ImageLabel? = nil
+
+            local Handle = {
+                Name = Key,
+                Container = ItemsHost,
+                Collapsed = Collapsed,
+            }
+
+            function Handle:SetCollapsed(State: boolean)
+                if not Collapsible then return end
+                Handle.Collapsed = State == true
+                ItemsHost.Visible = not Handle.Collapsed
+                if ChevronImg then
+                    Animator.Tween(ChevronImg, { Rotation = if Handle.Collapsed then -90 else 0 }, "Bounce")
+                end
+            end
+
+            function Handle:ToggleCollapsed()
+                Handle:SetCollapsed(not Handle.Collapsed)
+            end
+
+            if Key ~= "_Default" then
+                local HeaderBtn = New("TextButton", {
+                    Name = "SectionHeader_" .. Key,
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 22),
+                    Text = "",
+                    AutoButtonColor = false,
+                    Active = Collapsible,
+                    LayoutOrder = 0,
+                    ZIndex = 6,
+                    Parent = SecWrap,
+                })
+                Create.Padding(HeaderBtn, 4, 8, 0, 8)
+
+                New("TextLabel", {
+                    Size = UDim2.new(1, -18, 1, 0),
+                    Text = string.upper(Key),
+                    FontFace = "FontBold",
+                    TextColor3 = "MutedColor",
+                    TextTransparency = 0.22,
+                    TextSize = 10,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ZIndex = 7,
+                    Parent = HeaderBtn,
+                })
+
+                if Collapsible then
+                    ChevronImg = Icons.Create("chevron-down", {
+                        AnchorPoint = Vector2.new(1, 0.5),
+                        Position = UDim2.new(1, 0, 0.5, 2),
+                        Size = UDim2.fromOffset(11, 11),
+                        ImageColor3 = "MutedColor",
+                        ImageTransparency = 0.25,
+                        Rotation = if Collapsed then -90 else 0,
+                        ZIndex = 7,
+                        Parent = HeaderBtn,
+                    })
+                    Cleanup:Give(HeaderBtn.MouseButton1Click:Connect(function()
+                        Handle:ToggleCollapsed()
+                    end))
+                end
+                HeaderObj = HeaderBtn
+            else
+                HeaderObj = New("Frame", { Visible = false, Size = UDim2.new(), Parent = SecWrap })
+            end
+
+            Sections[Key] = { Header = HeaderObj, Container = ItemsHost, Handle = Handle }
+            return ItemsHost, Handle
         end
 
         --// RIGHT WORKSPACE (Top Breadcrumb Bar + PageHost) \\--
@@ -13295,8 +13712,9 @@ __MODULES["window/Window"] = function()
             end
         end
 
-        function Window:AddSidebarSection(SectionName: string)
-            return EnsureSection(SectionName)
+        function Window:AddSidebarSection(SectionName: string, Options: { Collapsible: boolean?, Collapsed: boolean? }?)
+            local _, Handle = EnsureSection(SectionName, Options)
+            return Handle
         end
 
         function Window:AddTab(...: any)
@@ -14731,7 +15149,6 @@ __MODULES["features/PlutoLoading"] = function()
             Parent = Library.Layers.Dialogs,
         })
         Screen.AddScale(Wrapper)
-        Primitives.Shadow(Wrapper, 46, 0.36)
 
         -- Backdrop glass layer (UIBlur lives strictly here so foreground Logo & text stay crystal sharp)
         local Backdrop = New("Frame", {
@@ -14745,6 +15162,7 @@ __MODULES["features/PlutoLoading"] = function()
         })
         Create.Corner(Backdrop, 14)
         Create.Stroke(Backdrop, "OutlineColor", 0.14, 1)
+        Primitives.Shadow(if Primitives.HasNativeUIShadow then Backdrop else Wrapper, 42, 0.38)
         Primitives.Bevel(Backdrop, 0.86)
         if Cfg.Blur ~= false then
             Create.Blur(Backdrop, {
@@ -14893,10 +15311,11 @@ __MODULES["features/PlutoLoading"] = function()
             Parent = Track,
         })
         Create.Corner(Fill, "full")
+        local Acc: Color3 = Theme.Get("AccentColor")
         New("UIGradient", {
             Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Theme.Get("AccentDark")),
-                ColorSequenceKeypoint.new(1, Theme.Get("AccentColor")),
+                ColorSequenceKeypoint.new(0, Acc:Lerp(Color3.new(0, 0, 0), 0.34)),
+                ColorSequenceKeypoint.new(1, Acc:Lerp(Color3.new(1, 1, 1), 0.18)),
             }),
             Parent = Fill,
         })

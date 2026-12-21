@@ -166,12 +166,19 @@ function Slider.Create(Groupbox: any, Idx: any, Info: { [string]: any }?)
     })
     Create.Corner(Fill, "full")
 
+    local function MakeAccentSequence(): ColorSequence
+        local Base: Color3 = Theme.Get("AccentColor")
+        local DarkEnd = Base:Lerp(Color3.new(0, 0, 0), 0.34)
+        local LightEnd = Base:Lerp(Color3.new(1, 1, 1), 0.22)
+        return ColorSequence.new({
+            ColorSequenceKeypoint.new(0, DarkEnd),
+            ColorSequenceKeypoint.new(0.55, Base),
+            ColorSequenceKeypoint.new(1, LightEnd),
+        })
+    end
+
     local FillGrad = New("UIGradient", {
-        Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Theme.Get("AccentDark")),
-            ColorSequenceKeypoint.new(0.55, Theme.Get("AccentColor")),
-            ColorSequenceKeypoint.new(1, Library:GetLighterColor(Theme.Get("AccentColor"))),
-        }),
+        Color = MakeAccentSequence(),
         Parent = Fill,
     })
 
@@ -236,11 +243,7 @@ function Slider.Create(Groupbox: any, Idx: any, Info: { [string]: any }?)
             Animator.Tween(Fill, { Size = TargetSize }, "Bounce")
         end
 
-        FillGrad.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Theme.Get("AccentDark")),
-            ColorSequenceKeypoint.new(0.55, Theme.Get("AccentColor")),
-            ColorSequenceKeypoint.new(1, Library:GetLighterColor(Theme.Get("AccentColor"))),
-        })
+        FillGrad.Color = MakeAccentSequence()
     end
 
     function Obj:SetValue(Val: number)

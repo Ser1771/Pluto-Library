@@ -48,7 +48,6 @@ function Library:CreateLoading(Config: {
         Parent = Library.Layers.Dialogs,
     })
     Screen.AddScale(Wrapper)
-    Primitives.Shadow(Wrapper, 46, 0.36)
 
     -- Backdrop glass layer (UIBlur lives strictly here so foreground Logo & text stay crystal sharp)
     local Backdrop = New("Frame", {
@@ -62,6 +61,7 @@ function Library:CreateLoading(Config: {
     })
     Create.Corner(Backdrop, 14)
     Create.Stroke(Backdrop, "OutlineColor", 0.14, 1)
+    Primitives.Shadow(if Primitives.HasNativeUIShadow then Backdrop else Wrapper, 42, 0.38)
     Primitives.Bevel(Backdrop, 0.86)
     if Cfg.Blur ~= false then
         Create.Blur(Backdrop, {
@@ -210,10 +210,11 @@ function Library:CreateLoading(Config: {
         Parent = Track,
     })
     Create.Corner(Fill, "full")
+    local Acc: Color3 = Theme.Get("AccentColor")
     New("UIGradient", {
         Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Theme.Get("AccentDark")),
-            ColorSequenceKeypoint.new(1, Theme.Get("AccentColor")),
+            ColorSequenceKeypoint.new(0, Acc:Lerp(Color3.new(0, 0, 0), 0.34)),
+            ColorSequenceKeypoint.new(1, Acc:Lerp(Color3.new(1, 1, 1), 0.18)),
         }),
         Parent = Fill,
     })

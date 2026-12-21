@@ -75,11 +75,39 @@ function Primitives.Glass(Properties: { [any]: any }, Radius: number?): Frame
     return Frame
 end
 
--- Dual-layer depth shadow: wide ambient diffusion + tight grounding contact shadow
-function Primitives.Shadow(Parent: GuiObject, Spread: number?, Transparency: number?): ImageLabel
-    local Size = Spread or 48
+-- Detect once whether native Roblox UIShadow is available on this client
+local HasNativeUIShadow = pcall(function()
+    local Test = Instance.new("UIShadow")
+    Test:Destroy()
+end)
+Primitives.HasNativeUIShadow = HasNativeUIShadow
+
+-- Native Roblox UIShadow (matches parent shape/UICorner cleanly) with dual-layer ImageLabel fallback
+function Primitives.Shadow(Parent: GuiObject, Spread: number?, Transparency: number?): Instance
+    local Size = Spread or 36
     local BaseT = Transparency or 0.42
     Library._Shadows = Library._Shadows or {}
+
+    if HasNativeUIShadow then
+        local Ok, Shadow = pcall(Instance.new, "UIShadow")
+        if Ok and Shadow then
+            pcall(function()
+                local S: any = Shadow
+                S.Color = Color3.new(0, 0, 0)
+                S.BlurRadius = UDim.new(0, math.clamp(math.floor(Size * 0.48), 8, 32))
+                S.Spread = UDim2.fromOffset(2, 2)
+                S.Offset = UDim2.fromOffset(0, 4)
+                S.Transparency = math.clamp(BaseT, 0.15, 0.85)
+                S.Inset = false
+                S.ShowBehindParent = true
+                S.Enabled = Library.ShowShadow ~= false
+            end)
+            Shadow.Name = "PlutoShadow"
+            Shadow.Parent = Parent
+            table.insert(Library._Shadows, Shadow)
+            return Shadow
+        end
+    end
 
     local Ambient = New("ImageLabel", {
         Name = "AmbientShadow",

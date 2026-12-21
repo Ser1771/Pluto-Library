@@ -50,7 +50,7 @@ local DefaultWindow = {
     SnapAvoidCoreGui = true,
     DisableSearch = false,
     GlobalSearch = true,
-    SearchPlaceholder = "Search modules & controls...",
+    SearchPlaceholder = "Search...",
     ShowCustomCursor = false,
     UnlockMouseWhileOpen = true,
     ToggleKeybind = Enum.KeyCode.RightControl,
@@ -119,7 +119,6 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
         Parent = Library.Layers.Windows,
     })
     local WindowScale = Screen.AddScale(Root)
-    Primitives.Shadow(Root, 56, 0.36)
 
     local Shell = New("Frame", {
         Name = "PlutoShell",
@@ -133,6 +132,7 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
     local ShellCorner = Create.Corner(Shell, Config.CornerRadius or 12)
     table.insert(Library._Corners, { Corner = ShellCorner, Scale = 1 })
     Create.Stroke(Shell, "OutlineColor", 0.18, 1)
+    Primitives.Shadow(if Primitives.HasNativeUIShadow then Shell else Root, 52, 0.36)
     Primitives.Bevel(Shell, 0.86)
     Theme.RegisterUIBlur(Shell)
 
@@ -244,15 +244,19 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
     Create.Padding(SidebarScroll, 4, 10, 12, 10)
     Create.List(SidebarScroll, Enum.FillDirection.Vertical, 4)
 
-    local Sections: { [string]: { Header: TextLabel, Container: Frame } } = {}
+    local Sections: { [string]: { Header: GuiObject, Container: Frame, Handle: any } } = {}
     local SectionOrder = 0
 
-    local function EnsureSection(SectionName: string?): Frame
+    local function EnsureSection(SectionName: string?, Options: { Collapsible: boolean?, Collapsed: boolean? }?): (Frame, any)
         local Key = if typeof(SectionName) == "string" and SectionName ~= "" then SectionName else "_Default"
         if Sections[Key] then
-            return Sections[Key].Container
+            return Sections[Key].Container, Sections[Key].Handle
         end
         SectionOrder += 1
+
+        local Opt = Options or {}
+        local Collapsible = Opt.Collapsible ~= false
+        local Collapsed = Opt.Collapsed == true
 
         local SecWrap = New("Frame", {
             Name = "Section_" .. Key,
@@ -265,37 +269,87 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
         })
         Create.List(SecWrap, Enum.FillDirection.Vertical, 3)
 
-        local HeaderLbl: TextLabel
-        if Key ~= "_Default" then
-            HeaderLbl = New("TextLabel", {
-                Size = UDim2.new(1, 0, 0, 20),
-                Text = string.upper(Key),
-                FontFace = "FontBold",
-                TextColor3 = "MutedColor",
-                TextTransparency = 0.25,
-                TextSize = 10,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                LayoutOrder = 0,
-                ZIndex = 6,
-                Parent = SecWrap,
-            })
-            Create.Padding(HeaderLbl, 6, 0, 0, 8)
-        else
-            HeaderLbl = New("TextLabel", { Visible = false, Size = UDim2.new(), Parent = SecWrap })
-        end
-
         local ItemsHost = New("Frame", {
             AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
             Size = UDim2.fromScale(1, 0),
+            Visible = not Collapsed,
             LayoutOrder = 1,
             ZIndex = 6,
             Parent = SecWrap,
         })
         Create.List(ItemsHost, Enum.FillDirection.Vertical, 2)
 
-        Sections[Key] = { Header = HeaderLbl, Container = ItemsHost }
-        return ItemsHost
+        local HeaderObj: GuiObject
+        local ChevronImg: ImageLabel? = nil
+
+        local Handle = {
+            Name = Key,
+            Container = ItemsHost,
+            Collapsed = Collapsed,
+        }
+
+        function Handle:SetCollapsed(State: boolean)
+            if not Collapsible then return end
+            Handle.Collapsed = State == true
+            ItemsHost.Visible = not Handle.Collapsed
+            if ChevronImg then
+                Animator.Tween(ChevronImg, { Rotation = if Handle.Collapsed then -90 else 0 }, "Bounce")
+            end
+        end
+
+        function Handle:ToggleCollapsed()
+            Handle:SetCollapsed(not Handle.Collapsed)
+        end
+
+        if Key ~= "_Default" then
+            local HeaderBtn = New("TextButton", {
+                Name = "SectionHeader_" .. Key,
+                BackgroundTransparency = 1,
+                Size = UDim2.new(1, 0, 0, 22),
+                Text = "",
+                AutoButtonColor = false,
+                Active = Collapsible,
+                LayoutOrder = 0,
+                ZIndex = 6,
+                Parent = SecWrap,
+            })
+            Create.Padding(HeaderBtn, 4, 8, 0, 8)
+
+            New("TextLabel", {
+                Size = UDim2.new(1, -18, 1, 0),
+                Text = string.upper(Key),
+                FontFace = "FontBold",
+                TextColor3 = "MutedColor",
+                TextTransparency = 0.22,
+                TextSize = 10,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 7,
+                Parent = HeaderBtn,
+            })
+
+            if Collapsible then
+                ChevronImg = Icons.Create("chevron-down", {
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    Position = UDim2.new(1, 0, 0.5, 2),
+                    Size = UDim2.fromOffset(11, 11),
+                    ImageColor3 = "MutedColor",
+                    ImageTransparency = 0.25,
+                    Rotation = if Collapsed then -90 else 0,
+                    ZIndex = 7,
+                    Parent = HeaderBtn,
+                })
+                Cleanup:Give(HeaderBtn.MouseButton1Click:Connect(function()
+                    Handle:ToggleCollapsed()
+                end))
+            end
+            HeaderObj = HeaderBtn
+        else
+            HeaderObj = New("Frame", { Visible = false, Size = UDim2.new(), Parent = SecWrap })
+        end
+
+        Sections[Key] = { Header = HeaderObj, Container = ItemsHost, Handle = Handle }
+        return ItemsHost, Handle
     end
 
     --// RIGHT WORKSPACE (Top Breadcrumb Bar + PageHost) \\--
@@ -684,8 +738,9 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
         end
     end
 
-    function Window:AddSidebarSection(SectionName: string)
-        return EnsureSection(SectionName)
+    function Window:AddSidebarSection(SectionName: string, Options: { Collapsible: boolean?, Collapsed: boolean? }?)
+        local _, Handle = EnsureSection(SectionName, Options)
+        return Handle
     end
 
     function Window:AddTab(...: any)

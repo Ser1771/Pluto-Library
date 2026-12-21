@@ -135,6 +135,15 @@ function Theme.Get(Key: string): any
         local Base: Font = Library.Scheme.Font
         return Font.new(Base.Family, Weight, Base.Style)
     end
+    -- Dynamically derive AccentDark & AccentDim from active AccentColor so external ThemeManagers never leave stale blue
+    if Key == "AccentDark" then
+        local Acc: Color3 = Library.Scheme.AccentColor or Theme.Defaults.AccentColor
+        return Library:GetDarkerColor(Acc):Lerp(Color3.new(0, 0, 0), 0.22)
+    elseif Key == "AccentDim" then
+        local Acc: Color3 = Library.Scheme.AccentColor or Theme.Defaults.AccentColor
+        local Pan: Color3 = Library.Scheme.PanelColor or Theme.Defaults.PanelColor
+        return Pan:Lerp(Acc, 0.18)
+    end
     local Value = Library.Scheme[Key]
     if Value == nil and Aliases[Key] then
         Value = Library.Scheme[Aliases[Key]]
@@ -410,11 +419,18 @@ end
 function Library:SetShadow(Enabled: boolean)
     Library.ShowShadow = Enabled == true
     for i = #Library._Shadows, 1, -1 do
-        local Img = Library._Shadows[i]
-        if not Img or not Img.Parent then
+        local S = Library._Shadows[i]
+        if not S or not S.Parent then
             table.remove(Library._Shadows, i)
         else
-            Img.Visible = Library.ShowShadow
+            if S:IsA("GuiObject") then
+                S.Visible = Library.ShowShadow
+            else
+                pcall(function()
+                    local ShadowObj: any = S
+                    ShadowObj.Enabled = Library.ShowShadow
+                end)
+            end
         end
     end
 end

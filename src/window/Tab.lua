@@ -88,7 +88,7 @@ function TabModule.Create(Window: any, ParentTab: any?, Mode: "Standard" | "Key"
     local PageGrad: UIGradient?
 
     if IsSub then
-        -- Horizontal Page / Category Card inside ParentTab's Page Strip (with sibling depth shadow + bevel)
+        -- Horizontal Page / Category Card inside ParentTab's Page Strip
         local CardSlot = New("Frame", {
             Name = "PageSlot_" .. tostring(Config.Name),
             AutomaticSize = Enum.AutomaticSize.X,
@@ -98,7 +98,6 @@ function TabModule.Create(Window: any, ParentTab: any?, Mode: "Standard" | "Key"
             ZIndex = 6,
             Parent = ParentTab._PageStripList,
         })
-        Primitives.Shadow(CardSlot, 18, 0.58)
 
         NavBtn = New("TextButton", {
             Name = "PageCard_" .. tostring(Config.Name),
@@ -113,13 +112,14 @@ function TabModule.Create(Window: any, ParentTab: any?, Mode: "Standard" | "Key"
         })
         Create.Corner(NavBtn, 9)
         Create.Padding(NavBtn, 0, 14, 0, 12)
+        Primitives.Shadow(if Primitives.HasNativeUIShadow then NavBtn else CardSlot, 16, 0.56)
         Primitives.Bevel(NavBtn, 0.88)
 
         PageGrad = New("UIGradient", {
             Rotation = 0,
             Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-                ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 208, 248)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(225, 230, 240)),
             }),
             Enabled = false,
             Parent = NavBtn,

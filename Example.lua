@@ -68,7 +68,11 @@ local Window = Library:CreateWindow({
     },
 })
 
---// 2. Grouped Sidebar Navigation \\--
+--// 2. Collapsible Grouped Sidebar Navigation \\--
+Window:AddSidebarSection("Core", { Collapsible = true, Collapsed = false })
+Window:AddSidebarSection("Visuals", { Collapsible = true, Collapsed = false })
+Window:AddSidebarSection("Data", { Collapsible = true, Collapsed = false })
+
 local ModulesTab = Window:AddTab({
     Name = "Modules",
     Icon = "layout-grid",
@@ -235,14 +239,17 @@ local AuraToggle = Col1:AddToggle("VisualAura", {
 AuraToggle:AddToggle("Aura_Pulse", { Text = "Pulse Wave", Default = true })
 AuraToggle:AddSlider("Aura_Radius", { Text = "Radius", Default = 14, Min = 4, Max = 40, Suffix = "m" })
 
--- Boxless Nested Groupbox
-local NestedBoxless = Col1:AddGroupbox({ Name = "Quick Filters (Boxless)", Collapsed = false })
-NestedBoxless:AddCheckbox("Filter_Friends", { Text = "Ignore Friends", Default = true })
-NestedBoxless:AddCheckbox("Filter_Team", { Text = "Ignore Teammates", Default = false })
-
--- Drawn Recessed Nested Groupbox
-local NestedDrawn = Col1:AddDrawnGroupbox({ Name = "Safety Rules (Drawn)", IconName = "shield", Collapsed = false })
-NestedDrawn:AddToggle("Safe_LOS", { Text = "Line of Sight", Default = true })
+-- Collapsible Section inside Groupbox (lightweight alternative to nested groupbox)
+local FilterSection = Col1:AddSection({
+    Title = "Target Filters (Section)",
+    Description = "Collapsible borderless section with icon & subtitle.",
+    Icon = "filter",
+    Collapsible = true,
+    Collapsed = false,
+})
+FilterSection:AddCheckbox("Filter_Friends", { Text = "Ignore Friends", Default = true })
+FilterSection:AddCheckbox("Filter_Team", { Text = "Ignore Teammates", Default = false })
+FilterSection:AddToggle("Safe_LOS", { Text = "Line of Sight", Default = true })
 
 -- Column 2: Dependencies, Inline AddList, Segmented, ProgressBar & Hold Buttons
 local Col2 = ComponentsTab:AddGroupbox({
