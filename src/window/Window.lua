@@ -214,10 +214,10 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
         Parent = TitleWrap,
     })
 
-    -- Signature Pluto curved/tapered accent underline strictly under BrandTitle
+    -- Fixed-width tapered accent underline under BrandTitle (no AutomaticSize feedback loop)
     local BrandUnderline = New("Frame", {
         BackgroundColor3 = "AccentColor",
-        Size = UDim2.new(1, 4, 0, 2),
+        Size = UDim2.fromOffset(38, 2),
         LayoutOrder = 1,
         ZIndex = 8,
         Parent = TitleWrap,

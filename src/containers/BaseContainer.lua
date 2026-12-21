@@ -114,6 +114,33 @@ function Methods:AddList(Idx: any, Info: { [string]: any }?)
     return List.Create(self, Idx, Info)
 end
 
+-- Allow calling :AddKeyPicker / :AddColorPicker directly on ModuleCards & Groupboxes
+function Methods:AddKeyPicker(Idx: any, Info: { [string]: any }?)
+    if self.Destroyed then return nil end
+    local Params = if typeof(Info) == "table" then table.clone(Info) else {}
+    local RowLabel = Label.Create(self, { Text = Params.Text or "Keybind", DoesWrap = false })
+    if not RowLabel then return nil end
+    if self.IsModule and Params.SyncToggleState then
+        local PrevCb = Params.Callback
+        Params.SyncToggleState = false
+        Params.Callback = function(State)
+            if not self.Destroyed and self.SetValue then
+                self:SetValue(State)
+            end
+            if PrevCb then PrevCb(State) end
+        end
+    end
+    return RowLabel:AddKeyPicker(Idx, Params)
+end
+
+function Methods:AddColorPicker(Idx: any, Info: { [string]: any }?)
+    if self.Destroyed then return nil end
+    local Params = if typeof(Info) == "table" then table.clone(Info) else {}
+    local RowLabel = Label.Create(self, { Text = Params.Text or "Color", DoesWrap = false })
+    if not RowLabel then return nil end
+    return RowLabel:AddColorPicker(Idx, Params)
+end
+
 function Methods:AddDependencyBox()
     if self.Destroyed then return nil end
     return DependencyBox.CreateInline(self)

@@ -6345,7 +6345,7 @@ __MODULES["elements/Slider"] = function()
             ZIndex = Hitbox.ZIndex + 1,
             Parent = Hitbox,
         })
-        Create.Corner(Track, "full")
+        Create.Corner(Track, Primitives.Radius.Small)
 
         local Fill = New("Frame", {
             BackgroundColor3 = Color3.new(1, 1, 1),
@@ -6353,25 +6353,24 @@ __MODULES["elements/Slider"] = function()
             ZIndex = Track.ZIndex + 1,
             Parent = Track,
         })
-        Create.Corner(Fill, "full")
+        Create.Corner(Fill, Primitives.Radius.Small)
         local FillGrad = New("UIGradient", {
-            Color = ColorSequence.new(Theme.Get("AccentDark"), Theme.Get("AccentColor")),
+            Color = ColorSequence.new(Theme.Get("AccentColor"), Theme.Get("AccentDark")),
             Parent = Fill,
         })
 
         local Thumb: Frame?
         if not Compact then
-            -- Pluto signature circular white dot thumb with accent ring
+            -- Crisp vertical white pill thumb (5x17)
             Thumb = New("Frame", {
                 AnchorPoint = Vector2.new(0.5, 0.5),
                 Position = UDim2.fromScale(0, 0.5),
-                Size = UDim2.fromOffset(14, 14),
+                Size = UDim2.fromOffset(5, 17),
                 BackgroundColor3 = "WhiteColor",
                 ZIndex = Track.ZIndex + 2,
                 Parent = Track,
             })
             Create.Corner(Thumb :: Frame, "full")
-            Create.Stroke(Thumb :: Frame, "AccentColor", 0.25, 1.5)
         else
             ValueLabel = New("TextLabel", {
                 Size = UDim2.fromScale(1, 1),
@@ -11411,6 +11410,33 @@ __MODULES["containers/BaseContainer"] = function()
         return List.Create(self, Idx, Info)
     end
 
+    -- Allow calling :AddKeyPicker / :AddColorPicker directly on ModuleCards & Groupboxes
+    function Methods:AddKeyPicker(Idx: any, Info: { [string]: any }?)
+        if self.Destroyed then return nil end
+        local Params = if typeof(Info) == "table" then table.clone(Info) else {}
+        local RowLabel = Label.Create(self, { Text = Params.Text or "Keybind", DoesWrap = false })
+        if not RowLabel then return nil end
+        if self.IsModule and Params.SyncToggleState then
+            local PrevCb = Params.Callback
+            Params.SyncToggleState = false
+            Params.Callback = function(State)
+                if not self.Destroyed and self.SetValue then
+                    self:SetValue(State)
+                end
+                if PrevCb then PrevCb(State) end
+            end
+        end
+        return RowLabel:AddKeyPicker(Idx, Params)
+    end
+
+    function Methods:AddColorPicker(Idx: any, Info: { [string]: any }?)
+        if self.Destroyed then return nil end
+        local Params = if typeof(Info) == "table" then table.clone(Info) else {}
+        local RowLabel = Label.Create(self, { Text = Params.Text or "Color", DoesWrap = false })
+        if not RowLabel then return nil end
+        return RowLabel:AddColorPicker(Idx, Params)
+    end
+
     function Methods:AddDependencyBox()
         if self.Destroyed then return nil end
         return DependencyBox.CreateInline(self)
@@ -12922,10 +12948,10 @@ __MODULES["window/Window"] = function()
             Parent = TitleWrap,
         })
 
-        -- Signature Pluto curved/tapered accent underline strictly under BrandTitle
+        -- Fixed-width tapered accent underline under BrandTitle (no AutomaticSize feedback loop)
         local BrandUnderline = New("Frame", {
             BackgroundColor3 = "AccentColor",
-            Size = UDim2.new(1, 4, 0, 2),
+            Size = UDim2.fromOffset(38, 2),
             LayoutOrder = 1,
             ZIndex = 8,
             Parent = TitleWrap,
