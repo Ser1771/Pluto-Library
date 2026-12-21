@@ -133,6 +133,7 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
     local ShellCorner = Create.Corner(Shell, Config.CornerRadius or 12)
     table.insert(Library._Corners, { Corner = ShellCorner, Scale = 1 })
     Create.Stroke(Shell, "OutlineColor", 0.18, 1)
+    Primitives.Bevel(Shell, 0.86)
     Theme.RegisterUIBlur(Shell)
 
     -- Subtle cosmic depth gradient

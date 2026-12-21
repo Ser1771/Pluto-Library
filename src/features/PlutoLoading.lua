@@ -1,21 +1,25 @@
 --[[
     features/PlutoLoading
-    Top-Slide Frosted Loading Card (Library:CreateLoading):
-      - Slides down from the top of the screen with native UIBlur strictly on the
-        card backdrop while keeping Logo / Icon crisp and unblurred.
-      - Steps through progress labels with an animated accent bar, then slides out
-        and calls OnComplete.
+    Redesigned Top-Slide Frosted Loading Card (Library:CreateLoading):
+      - Floating frosted glass hero pill sliding smoothly from top-center
+      - Native UIBlur strictly on the card backdrop (Logo / Icon stays razor-sharp)
+      - Animated orbital spinning accent ring around the Logo emblem
+      - Live step label + percentage readout (0% -> 100%) + gradient progress bar
+      - Dual-layer depth shadow + top specular bevel + clean slide-out reveal
 ]]
 
 local Library = require("core/Context")
+local Services = require("core/Services")
 local Create = require("render/Create")
 local Icons = require("render/Icons")
 local Primitives = require("render/Primitives")
 local Screen = require("render/Screen")
+local Theme = require("theme/Theme")
 local Animator = require("anim/Animator")
 local Util = require("core/Util")
 
 local New = Create.New
+local RunService = Services.RunService
 
 local PlutoLoading = {}
 
@@ -34,67 +38,98 @@ function Library:CreateLoading(Config: {
     Screen.Init()
     local Cfg = Config or {}
 
-    local Card = New("Frame", {
-        Name = "PlutoTopLoadingCard",
+    local Wrapper = New("Frame", {
+        Name = "PlutoLoadingWrapper",
         AnchorPoint = Vector2.new(0.5, 0),
-        BackgroundColor3 = "PanelColor",
-        BackgroundTransparency = if Cfg.Blur ~= false then 0.22 else 0.04,
-        Position = UDim2.new(0.5, 0, 0, -110),
-        Size = UDim2.fromOffset(340, 88),
-        ClipsDescendants = true,
+        BackgroundTransparency = 1,
+        Position = UDim2.new(0.5, 0, 0, -124),
+        Size = UDim2.fromOffset(368, 96),
         ZIndex = 250,
         Parent = Library.Layers.Dialogs,
     })
-    Screen.AddScale(Card)
-    Create.Corner(Card, 12)
-    Create.Stroke(Card, "OutlineColor", 0.15, 1)
-    Primitives.Shadow(Card, 40, 0.4)
+    Screen.AddScale(Wrapper)
+    Primitives.Shadow(Wrapper, 46, 0.36)
 
-    -- Apply native UIBlur strictly to the card backdrop
+    -- Backdrop glass layer (UIBlur lives strictly here so foreground Logo & text stay crystal sharp)
+    local Backdrop = New("Frame", {
+        Name = "GlassBackdrop",
+        BackgroundColor3 = "PanelColor",
+        BackgroundTransparency = if Cfg.Blur ~= false then 0.24 else 0.04,
+        Size = UDim2.fromScale(1, 1),
+        ClipsDescendants = true,
+        ZIndex = 251,
+        Parent = Wrapper,
+    })
+    Create.Corner(Backdrop, 14)
+    Create.Stroke(Backdrop, "OutlineColor", 0.14, 1)
+    Primitives.Bevel(Backdrop, 0.86)
     if Cfg.Blur ~= false then
-        Create.Blur(Card, {
+        Create.Blur(Backdrop, {
             Enabled = true,
             Strength = Cfg.BlurStrength or "High",
             Transparency = 0,
         })
     end
 
-    local Inner = New("Frame", {
+    -- Subtle top accent glow bar
+    local TopGlow = New("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0),
+        Position = UDim2.new(0.5, 0, 0, 0),
+        Size = UDim2.new(0.38, 0, 0, 2),
+        BackgroundColor3 = "AccentColor",
+        ZIndex = 254,
+        Parent = Backdrop,
+    })
+    Create.Corner(TopGlow, "full")
+
+    -- Unblurred Foreground Content
+    local Content = New("Frame", {
+        Name = "Content",
         BackgroundTransparency = 1,
         Size = UDim2.fromScale(1, 1),
-        ZIndex = 252,
-        Parent = Card,
+        ZIndex = 255,
+        Parent = Wrapper,
     })
-    Create.Padding(Inner, 14, 16, 14, 16)
+    Create.Padding(Content, 14, 18, 14, 16)
 
-    local Row = New("Frame", {
+    local TopRow = New("Frame", {
         BackgroundTransparency = 1,
-        Size = UDim2.new(1, 0, 0, 42),
-        ZIndex = 253,
-        Parent = Inner,
+        Size = UDim2.new(1, 0, 0, 44),
+        ZIndex = 256,
+        Parent = Content,
     })
-    Create.List(Row, Enum.FillDirection.Horizontal, 12, { VerticalAlignment = Enum.VerticalAlignment.Center })
+    Create.List(TopRow, Enum.FillDirection.Horizontal, 13, { VerticalAlignment = Enum.VerticalAlignment.Center })
 
     local LogoSource = (if typeof(Cfg.Logo) == "string" and Cfg.Logo ~= "" then Cfg.Logo
         elseif typeof(Cfg.Image) == "string" and Cfg.Image ~= "" then Cfg.Image
         elseif typeof(Cfg.Icon) == "string" and Cfg.Icon ~= "" then Cfg.Icon
         else "orbit")
 
-    local LogoFrame = New("Frame", {
+    -- Emblem with animated spinning orbital accent ring
+    local EmblemWrap = New("Frame", {
         BackgroundColor3 = "AccentDim",
-        Size = UDim2.fromOffset(38, 38),
-        ZIndex = 254,
-        Parent = Row,
+        Size = UDim2.fromOffset(42, 42),
+        ZIndex = 257,
+        Parent = TopRow,
     })
-    Create.Corner(LogoFrame, 10)
-    Create.Stroke(LogoFrame, "AccentColor", 0.45, 1)
+    Create.Corner(EmblemWrap, 11)
+    local RingStroke = Create.Stroke(EmblemWrap, "AccentColor", 0.18, 1.6)
+    local RingGrad = New("UIGradient", {
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0),
+            NumberSequenceKeypoint.new(0.45, 0.78),
+            NumberSequenceKeypoint.new(1, 0.95),
+        }),
+        Parent = RingStroke,
+    })
+
     Icons.Create(LogoSource, {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
         Size = UDim2.fromOffset(22, 22),
         ImageColor3 = if Icons.IsImage(LogoSource) then Color3.new(1, 1, 1) else "AccentColor",
-        ZIndex = 255,
-        Parent = LogoFrame,
+        ZIndex = 258,
+        Parent = EmblemWrap,
     })
 
     local TextCol = New("Frame", {
@@ -102,65 +137,96 @@ function Library:CreateLoading(Config: {
         BackgroundTransparency = 1,
         Size = UDim2.fromScale(1, 0),
         LayoutOrder = 1,
-        ZIndex = 254,
-        Parent = Row,
+        ZIndex = 257,
+        Parent = TopRow,
     })
     New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = TextCol })
     Create.List(TextCol, Enum.FillDirection.Vertical, 2)
 
+    local TitleRow = New("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 18),
+        ZIndex = 257,
+        Parent = TextCol,
+    })
     New("TextLabel", {
-        AutomaticSize = Enum.AutomaticSize.Y,
-        Size = UDim2.fromScale(1, 0),
+        Size = UDim2.new(1, -48, 1, 0),
         Text = Cfg.Title or "Pluto",
         FontFace = "FontBold",
         TextColor3 = "FontColor",
         TextSize = 14,
         TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 255,
-        Parent = TextCol,
+        ZIndex = 258,
+        Parent = TitleRow,
+    })
+    local PctLbl = New("TextLabel", {
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.fromScale(1, 0),
+        Size = UDim2.new(0, 48, 1, 0),
+        Text = "0%",
+        FontFace = "FontBold",
+        TextColor3 = "AccentColor",
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Right,
+        ZIndex = 258,
+        Parent = TitleRow,
     })
 
     local SubLbl = New("TextLabel", {
         AutomaticSize = Enum.AutomaticSize.Y,
         Size = UDim2.fromScale(1, 0),
-        Text = Cfg.Subtitle or "Initializing...",
+        Text = Cfg.Subtitle or "Initializing Pluto Library...",
         FontFace = "FontRegular",
         TextColor3 = "MutedColor",
         TextSize = 11,
+        TextTruncate = Enum.TextTruncate.AtEnd,
         TextXAlignment = Enum.TextXAlignment.Left,
         LayoutOrder = 1,
-        ZIndex = 255,
+        ZIndex = 258,
         Parent = TextCol,
     })
 
-    -- Progress Bar
+    -- Gradient Progress Bar
     local Track = New("Frame", {
         AnchorPoint = Vector2.new(0, 1),
         Position = UDim2.fromScale(0, 1),
         BackgroundColor3 = "MainColor",
-        Size = UDim2.new(1, 0, 0, 4),
-        ZIndex = 254,
-        Parent = Inner,
+        Size = UDim2.new(1, 0, 0, 5),
+        ClipsDescendants = true,
+        ZIndex = 257,
+        Parent = Content,
     })
     Create.Corner(Track, "full")
 
     local Fill = New("Frame", {
         BackgroundColor3 = "AccentColor",
         Size = UDim2.fromScale(0, 1),
-        ZIndex = 255,
+        ZIndex = 258,
         Parent = Track,
     })
     Create.Corner(Fill, "full")
+    New("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Theme.Get("AccentDark")),
+            ColorSequenceKeypoint.new(1, Theme.Get("AccentColor")),
+        }),
+        Parent = Fill,
+    })
 
-    local Handle = { Frame = Card, Destroyed = false }
+    local SpinConn = RunService.RenderStepped:Connect(function(Dt)
+        RingGrad.Rotation = (RingGrad.Rotation + Dt * 240) % 360
+    end)
+
+    local Handle = { Frame = Wrapper, Destroyed = false }
     function Handle:Destroy()
         if Handle.Destroyed then return end
         Handle.Destroyed = true
-        if Card and Card.Parent then Card:Destroy() end
+        if SpinConn then SpinConn:Disconnect() end
+        if Wrapper and Wrapper.Parent then Wrapper:Destroy() end
     end
 
-    -- Slide in from top
-    Animator.Tween(Card, { Position = UDim2.new(0.5, 0, 0, 24) }, "Spring")
+    -- Smooth Spring slide-in from top
+    Animator.Tween(Wrapper, { Position = UDim2.new(0.5, 0, 0, 26) }, "Spring")
 
     local Duration = math.max(0.4, tonumber(Cfg.Duration) or 1.6)
     local Steps = if typeof(Cfg.Steps) == "table" and #Cfg.Steps > 0 then Cfg.Steps else { Cfg.Subtitle or "Loading...", "Ready!" }
@@ -169,12 +235,15 @@ function Library:CreateLoading(Config: {
         local PerStep = Duration / #Steps
         for i, StepText in Steps do
             if Handle.Destroyed or Library.Unloaded then return end
+            local Ratio = i / #Steps
             SubLbl.Text = tostring(StepText)
-            Animator.Tween(Fill, { Size = UDim2.fromScale(i / #Steps, 1) }, "Fast")
+            PctLbl.Text = tostring(math.floor(Ratio * 100 + 0.5)) .. "%"
+            Animator.Tween(Fill, { Size = UDim2.fromScale(Ratio, 1) }, "Normal")
             task.wait(PerStep)
         end
         if Handle.Destroyed or Library.Unloaded then return end
-        local OutTween = Animator.Tween(Card, { Position = UDim2.new(0.5, 0, 0, -110) }, "Fast")
+        task.wait(0.12)
+        local OutTween = Animator.Tween(Wrapper, { Position = UDim2.new(0.5, 0, 0, -124) }, "Fast")
         if OutTween then OutTween.Completed:Wait() end
         Handle:Destroy()
         if Cfg.OnComplete then

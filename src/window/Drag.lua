@@ -9,6 +9,7 @@ local Library = require("core/Context")
 local Services = require("core/Services")
 local Create = require("render/Create")
 local Screen = require("render/Screen")
+local Theme = require("theme/Theme")
 local Input = require("core/Input")
 local Util = require("core/Util")
 local Groupbox = require("containers/Groupbox")
@@ -53,9 +54,12 @@ function Drag.MakeDraggable(
     SnapConfig: { Enabled: boolean?, Distance: number?, Margin: number?, AvoidCoreGui: boolean? }?
 )
     local Dragging = false
+    local ActiveInput: InputObject? = nil
     local StartMouse = Vector2.zero
     local StartPos = UDim2.new()
+    local TargetPos = UDim2.new()
     local EndConn: RBXScriptConnection?
+    local SmoothConn: RBXScriptConnection?
 
     local GuideX: Frame?
     local GuideY: Frame?
@@ -165,6 +169,21 @@ function Drag.MakeDraggable(
         end
     end
 
+    local function StopDrag()
+        if not Dragging then return end
+        Dragging = false
+        ActiveInput = nil
+        HideGuides()
+        if EndConn then
+            EndConn:Disconnect()
+            EndConn = nil
+        end
+        if SmoothConn then
+            SmoothConn:Disconnect()
+            SmoothConn = nil
+        end
+    end
+
     local BeganConn = Handle.InputBegan:Connect(function(InputObj: InputObject)
         if not Input.IsClick(InputObj) then
             return
@@ -173,22 +192,37 @@ function Drag.MakeDraggable(
             return
         end
         Dragging = true
+        ActiveInput = InputObj
         StartMouse = Vector2.new(InputObj.Position.X, InputObj.Position.Y)
         StartPos = Target.Position
+        TargetPos = Target.Position
 
-        if EndConn then
-            EndConn:Disconnect()
-        end
+        if EndConn then EndConn:Disconnect() end
         EndConn = InputObj.Changed:Connect(function()
-            if InputObj.UserInputState == Enum.UserInputState.End then
-                Dragging = false
-                HideGuides()
-                if EndConn then
-                    EndConn:Disconnect()
-                    EndConn = nil
-                end
+            if InputObj.UserInputState == Enum.UserInputState.End or InputObj.UserInputState == Enum.UserInputState.Cancel then
+                StopDrag()
             end
         end)
+
+        if SmoothConn then SmoothConn:Disconnect() end
+        SmoothConn = Services.RunService.RenderStepped:Connect(function(Dt)
+            if not Dragging or not Target.Parent then
+                StopDrag()
+                return
+            end
+            local Cur = Target.Position
+            local Alpha = math.clamp(1 - math.exp(-28 * Dt), 0.18, 1)
+            local LerpX = Cur.X.Offset + (TargetPos.X.Offset - Cur.X.Offset) * Alpha
+            local LerpY = Cur.Y.Offset + (TargetPos.Y.Offset - Cur.Y.Offset) * Alpha
+            Target.Position = UDim2.new(TargetPos.X.Scale, LerpX, TargetPos.Y.Scale, LerpY)
+        end)
+    end)
+
+    local GlobalEndConn = UserInputService.InputEnded:Connect(function(InputObj: InputObject)
+        if not Dragging then return end
+        if InputObj == ActiveInput or InputObj.UserInputType == Enum.UserInputType.MouseButton1 or InputObj.UserInputType == Enum.UserInputType.Touch then
+            StopDrag()
+        end
     end)
 
     local ChangedConn = UserInputService.InputChanged:Connect(function(InputObj: InputObject)
@@ -196,17 +230,26 @@ function Drag.MakeDraggable(
             return
         end
         if (not IgnoreToggled and not Library.Toggled) or (IsMainWindow and Library.CantDragForced) or not Target.Parent then
-            Dragging = false
-            HideGuides()
+            StopDrag()
             return
         end
 
+        local VP = ViewportSize()
+        local ElemSize = Target.AbsoluteSize
         local Delta = Vector2.new(InputObj.Position.X, InputObj.Position.Y) - StartMouse
         local NewX = StartPos.X.Offset + Delta.X
         local NewY = StartPos.Y.Offset + Delta.Y
 
+        -- Clamp within viewport so window/HUD can never get lost off-screen
+        local MinVisible = 64
+        local AbsXRaw = StartPos.X.Scale * VP.X + NewX
+        local AbsYRaw = StartPos.Y.Scale * VP.Y + NewY
+        local ClampedAbsX = math.clamp(AbsXRaw, -ElemSize.X + MinVisible, VP.X - MinVisible)
+        local ClampedAbsY = math.clamp(AbsYRaw, 4, VP.Y - 40)
+        NewX = ClampedAbsX - StartPos.X.Scale * VP.X
+        NewY = ClampedAbsY - StartPos.Y.Scale * VP.Y
+
         if SnapConfig and SnapConfig.Enabled then
-            local VP = ViewportSize()
             local TopInset, BotInset = Vector2.zero, Vector2.zero
             if SnapConfig.AvoidCoreGui ~= false then
                 local Ok, TL, BR = pcall(Services.GuiService.GetGuiInset, Services.GuiService)
@@ -216,7 +259,6 @@ function Drag.MakeDraggable(
             end
             local Dist = SnapConfig.Distance or 24
             local Margin = SnapConfig.Margin or 10
-            local ElemSize = Target.AbsoluteSize
             local AbsX = StartPos.X.Scale * VP.X + NewX
             local AbsY = StartPos.Y.Scale * VP.Y + NewY
 
@@ -241,27 +283,27 @@ function Drag.MakeDraggable(
             end
         end
 
-        Target.Position = UDim2.new(StartPos.X.Scale, NewX, StartPos.Y.Scale, NewY)
+        TargetPos = UDim2.new(StartPos.X.Scale, NewX, StartPos.Y.Scale, NewY)
 
-        -- Descartes Coordinate Guides & live (X, Y) readout
+        -- Descartes Coordinate Guides & live theme-accented (X, Y) readout
         if Library.ShowDragGuides ~= false then
             EnsureGuides()
-            local VP = ViewportSize()
-            local AbsPos = Target.AbsolutePosition
-            local AbsSz = Target.AbsoluteSize
-            local CenterX = AbsPos.X + AbsSz.X * 0.5
-            local CenterY = AbsPos.Y + AbsSz.Y * 0.5
+            local AbsPos = Vector2.new(StartPos.X.Scale * VP.X + NewX, StartPos.Y.Scale * VP.Y + NewY)
+            local CenterX = AbsPos.X + ElemSize.X * 0.5
+            local CenterY = AbsPos.Y + ElemSize.Y * 0.5
             local HalfW, HalfH = VP.X * 0.5, VP.Y * 0.5
             local AlignedX = math.abs(CenterX - HalfW) <= 8
             local AlignedY = math.abs(CenterY - HalfH) <= 8
 
             if CenterAxisX then
                 CenterAxisX.Visible = true
-                CenterAxisX.BackgroundTransparency = if AlignedX then 0.1 else 0.65
+                CenterAxisX.BackgroundColor3 = if AlignedX then Theme.Get("AccentColor") else Theme.Get("OutlineColor")
+                CenterAxisX.BackgroundTransparency = if AlignedX then 0.15 else 0.7
             end
             if CenterAxisY then
                 CenterAxisY.Visible = true
-                CenterAxisY.BackgroundTransparency = if AlignedY then 0.1 else 0.65
+                CenterAxisY.BackgroundColor3 = if AlignedY then Theme.Get("AccentColor") else Theme.Get("OutlineColor")
+                CenterAxisY.BackgroundTransparency = if AlignedY then 0.15 else 0.7
             end
             if AxisX then
                 AxisX.Position = UDim2.fromOffset(CenterX, 0)
@@ -272,16 +314,19 @@ function Drag.MakeDraggable(
                 AxisY.Visible = true
             end
             if CoordBadge then
+                local AccentHex = "#" .. (Theme.Get("AccentColor") :: Color3):ToHex()
                 local RelX = math.floor(CenterX - HalfW + 0.5)
                 local RelY = math.floor(HalfH - CenterY + 0.5)
                 CoordBadge.Text = string.format(
-                    'X: <font color="#F24A5C">%d</font>  Y: <font color="#F24A5C">%d</font>  <font color="#767886">(%d, %d)</font>',
+                    'X: <font color="%s">%d</font>  Y: <font color="%s">%d</font>  <font color="#7E8398">(%d, %d)</font>',
+                    AccentHex,
                     math.floor(AbsPos.X + 0.5),
+                    AccentHex,
                     math.floor(AbsPos.Y + 0.5),
                     RelX,
                     RelY
                 )
-                CoordBadge.Position = UDim2.fromOffset(math.clamp(AbsPos.X + 8, 8, VP.X - 180), math.max(8, AbsPos.Y - 28))
+                CoordBadge.Position = UDim2.fromOffset(math.clamp(AbsPos.X + 8, 8, VP.X - 190), math.max(8, AbsPos.Y - 28))
                 CoordBadge.Visible = true
             end
         end
@@ -289,11 +334,13 @@ function Drag.MakeDraggable(
 
     table.insert(Library.Signals, BeganConn)
     table.insert(Library.Signals, ChangedConn)
+    table.insert(Library.Signals, GlobalEndConn)
 
     Target.Destroying:Once(function()
+        StopDrag()
         BeganConn:Disconnect()
         ChangedConn:Disconnect()
-        if EndConn then EndConn:Disconnect() end
+        GlobalEndConn:Disconnect()
         if GuideX then GuideX:Destroy() end
         if GuideY then GuideY:Destroy() end
         if AxisX then AxisX:Destroy() end

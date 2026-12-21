@@ -1440,6 +1440,30 @@ __MODULES["render/Primitives"] = function()
         return nil
     end
 
+    function Primitives.Bevel(Parent: GuiObject, Transparency: number?): Frame
+        local Line = New("Frame", {
+            Name = "TopBevel",
+            AnchorPoint = Vector2.new(0.5, 0),
+            Position = UDim2.new(0.5, 0, 0, 0),
+            Size = UDim2.new(0.92, 0, 0, 1),
+            BackgroundColor3 = "WhiteColor",
+            BackgroundTransparency = Transparency or 0.9,
+            BorderSizePixel = 0,
+            ZIndex = (Parent.ZIndex or 1) + 2,
+            Parent = Parent,
+        })
+        New("UIGradient", {
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1),
+                NumberSequenceKeypoint.new(0.25, 0),
+                NumberSequenceKeypoint.new(0.75, 0),
+                NumberSequenceKeypoint.new(1, 1),
+            }),
+            Parent = Line,
+        })
+        return Line
+    end
+
     function Primitives.Glass(Properties: { [any]: any }, Radius: number?): Frame
         local Props = Properties
         if Props.BackgroundColor3 == nil then Props.BackgroundColor3 = "PanelColor" end
@@ -1449,28 +1473,48 @@ __MODULES["render/Primitives"] = function()
         local Frame = New(ClassName, Props)
         Create.Corner(Frame, Radius or Primitives.Radius.Card)
         Primitives.Rim(Frame)
+        Primitives.Bevel(Frame, 0.92)
         return Frame
     end
 
+    -- Dual-layer depth shadow: wide ambient diffusion + tight grounding contact shadow
     function Primitives.Shadow(Parent: GuiObject, Spread: number?, Transparency: number?): ImageLabel
-        local Size = Spread or 46
-        local Img = New("ImageLabel", {
-            Name = "Shadow",
+        local Size = Spread or 48
+        local BaseT = Transparency or 0.42
+        Library._Shadows = Library._Shadows or {}
+
+        local Ambient = New("ImageLabel", {
+            Name = "AmbientShadow",
             AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.new(0.5, 0, 0.5, 4),
-            Size = UDim2.new(1, Size, 1, Size),
+            Position = UDim2.new(0.5, 0, 0.5, 6),
+            Size = UDim2.new(1, Size + 18, 1, Size + 18),
             Image = "rbxassetid://6015897843",
             ImageColor3 = Color3.new(0, 0, 0),
-            ImageTransparency = Transparency or 0.42,
+            ImageTransparency = math.clamp(BaseT + 0.16, 0, 0.92),
             ScaleType = Enum.ScaleType.Slice,
             SliceCenter = Rect.new(49, 49, 450, 450),
             Visible = Library.ShowShadow ~= false,
             ZIndex = 0,
             Parent = Parent,
         })
-        Library._Shadows = Library._Shadows or {}
-        table.insert(Library._Shadows, Img)
-        return Img
+        table.insert(Library._Shadows, Ambient)
+
+        local Contact = New("ImageLabel", {
+            Name = "ContactShadow",
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0.5, 2),
+            Size = UDim2.new(1, math.max(18, math.floor(Size * 0.55)), 1, math.max(18, math.floor(Size * 0.55))),
+            Image = "rbxassetid://6015897843",
+            ImageColor3 = Color3.new(0, 0, 0),
+            ImageTransparency = BaseT,
+            ScaleType = Enum.ScaleType.Slice,
+            SliceCenter = Rect.new(49, 49, 450, 450),
+            Visible = Library.ShowShadow ~= false,
+            ZIndex = 0,
+            Parent = Parent,
+        })
+        table.insert(Library._Shadows, Contact)
+        return Contact
     end
 
     function Primitives.IconButton(Options: { [string]: any })
@@ -6229,7 +6273,7 @@ __MODULES["elements/Slider"] = function()
             ZIndex = Hitbox.ZIndex + 1,
             Parent = Hitbox,
         })
-        Create.Corner(Track, Primitives.Radius.Small)
+        Create.Corner(Track, "full")
 
         local Fill = New("Frame", {
             BackgroundColor3 = Color3.new(1, 1, 1),
@@ -6237,24 +6281,25 @@ __MODULES["elements/Slider"] = function()
             ZIndex = Track.ZIndex + 1,
             Parent = Track,
         })
-        Create.Corner(Fill, Primitives.Radius.Small)
+        Create.Corner(Fill, "full")
         local FillGrad = New("UIGradient", {
-            Color = ColorSequence.new(Theme.Get("AccentColor"), Theme.Get("AccentDark")),
+            Color = ColorSequence.new(Theme.Get("AccentDark"), Theme.Get("AccentColor")),
             Parent = Fill,
         })
 
         local Thumb: Frame?
         if not Compact then
-            -- Zen signature crisp vertical white pill thumb (5x18)
+            -- Pluto signature circular white dot thumb with accent ring
             Thumb = New("Frame", {
                 AnchorPoint = Vector2.new(0.5, 0.5),
                 Position = UDim2.fromScale(0, 0.5),
-                Size = UDim2.fromOffset(5, 17),
+                Size = UDim2.fromOffset(14, 14),
                 BackgroundColor3 = "WhiteColor",
                 ZIndex = Track.ZIndex + 2,
                 Parent = Track,
             })
             Create.Corner(Thumb :: Frame, "full")
+            Create.Stroke(Thumb :: Frame, "AccentColor", 0.25, 1.5)
         else
             ValueLabel = New("TextLabel", {
                 Size = UDim2.fromScale(1, 1),
@@ -6856,9 +6901,12 @@ end
 __MODULES["elements/Dropdown"] = function()
     --[[
         elements/Dropdown
-        Frosted-glass single & multi-select dropdown with virtualized row pooling,
-        fuzzy search, drag-to-select (multi), player/team live lists with avatars,
-        value images, disabled options, dividers and Settings addon.
+        Pluto Library v2.1 — Clean Sticky Dropdown & Blurred Icon Grid Modal:
+          - Sticky RenderStepped anchor tracking (auto-flips above trigger near bottom edge)
+          - Zero virtual-pool glitches: crisp UIListLayout rows with smooth hover & accent bar
+          - Full Icon value support ({ Icon, Value, Display }), Searchable filter, Multi-select
+            (All / Clear / count), SpecialType ("Player" / "Team"), Dividers & DisabledValues
+          - Built-in Expand button + :OpenModal() launching a blurred responsive Icon Grid Modal
     ]]
 
     local Library = __require("core/Context")
@@ -6866,7 +6914,7 @@ __MODULES["elements/Dropdown"] = function()
     local Create = __require("render/Create")
     local Icons = __require("render/Icons")
     local Primitives = __require("render/Primitives")
-    local Popup = __require("overlay/Popup")
+    local Screen = __require("render/Screen")
     local Tooltip = __require("overlay/Tooltip")
     local Theme = __require("theme/Theme")
     local Animator = __require("anim/Animator")
@@ -6876,37 +6924,10 @@ __MODULES["elements/Dropdown"] = function()
     local Addons = __require("elements/Addons")
 
     local New = Create.New
+    local RunService = Services.RunService
     local UserInputService = Services.UserInputService
 
     local Dropdown = {}
-
-    local DefaultInfo = {
-        Text = nil,
-        Values = {},
-        DisabledValues = {},
-        ValueImages = {},
-        Default = nil,
-        Multi = false,
-        AllowNull = false,
-        Searchable = false,
-        DragSelect = false,
-        MaxVisibleDropdownItems = 8,
-        Expandable = true,
-        KeepDisabledValuePosition = false,
-        AutoWidth = false,
-        SpecialType = nil,
-        ExcludeLocalPlayer = false,
-        EnablePlayerImages = true,
-        FormatValue = nil,
-        FormatDisplayValue = nil,
-        FormatListValue = nil,
-        Callback = function() end,
-        Changed = function() end,
-        Disabled = false,
-        Visible = true,
-        Tooltip = nil,
-        DisabledTooltip = nil,
-    }
 
     local function IsDivider(Value: any): boolean
         return typeof(Value) == "table" and Value.DropdownDivider == true
@@ -6916,28 +6937,58 @@ __MODULES["elements/Dropdown"] = function()
         return { DropdownDivider = true, Title = Title }
     end
 
+    local DefaultInfo = {
+        Text = nil,
+        Description = nil,
+        Placeholder = "Select...",
+        Values = {},
+        Default = nil,
+        Multi = false,
+        Searchable = false,
+        Expandable = true,
+        AllowNull = false,
+        SpecialType = nil,
+        ExcludeLocalPlayer = false,
+        DisabledValues = {},
+        ValueImages = nil,
+        EnablePlayerImages = true,
+        FormatValue = nil,
+        MaxVisible = 6,
+        Disabled = false,
+        Visible = true,
+        Tooltip = nil,
+        DisabledTooltip = nil,
+        Callback = function() end,
+    }
+
     function Dropdown.Create(Groupbox: any, Idx: any, Info: { [string]: any }?)
         local Config = Util.Validate(Info, DefaultInfo)
         local Cleanup = Maid.new()
 
         -- Normalize Pluto icon-value entries: { Icon = "...", Value = "...", Display = "..." }
         local ValueDisplayMap: { [any]: string } = {}
-        local function NormalizeValues(RawValues: any): any
-            if typeof(RawValues) ~= "table" or not Util.IsArray(RawValues) then
-                return RawValues
+        local ValueIconMap: { [any]: any } = if typeof(Config.ValueImages) == "table" then table.clone(Config.ValueImages) else {}
+
+        local function NormalizeValues(RawValues: any): { any }
+            if typeof(RawValues) ~= "table" then return {} end
+            if not Util.IsArray(RawValues) then
+                local Out = {}
+                for K, V in RawValues do
+                    table.insert(Out, K)
+                    ValueDisplayMap[K] = tostring(V)
+                end
+                table.sort(Out, function(A, B) return tostring(A) < tostring(B) end)
+                return Out
             end
             local Out = {}
             for _, Item in RawValues do
-                if typeof(Item) == "table" and not Item.DropdownDivider and Item.Value ~= nil then
+                if IsDivider(Item) then
+                    table.insert(Out, Item)
+                elseif typeof(Item) == "table" and Item.Value ~= nil then
                     local Val = Item.Value
                     table.insert(Out, Val)
-                    if Item.Display ~= nil then
-                        ValueDisplayMap[Val] = tostring(Item.Display)
-                    end
-                    if Item.Icon ~= nil then
-                        Config.ValueImages = Config.ValueImages or {}
-                        Config.ValueImages[Val] = Item.Icon
-                    end
+                    if Item.Display ~= nil then ValueDisplayMap[Val] = tostring(Item.Display) end
+                    if Item.Icon ~= nil then ValueIconMap[Val] = Item.Icon end
                 else
                     table.insert(Out, Item)
                 end
@@ -6956,40 +7007,60 @@ __MODULES["elements/Dropdown"] = function()
         end
 
         local HasTitle = typeof(Config.Text) == "string" and Config.Text ~= ""
+        local HasDesc = typeof(Config.Description) == "string" and Config.Description ~= ""
+
         local Holder = New("Frame", {
             Name = "Dropdown_" .. tostring(Idx),
+            AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
-            Size = UDim2.new(1, 0, 0, if HasTitle then 50 else 30),
+            Size = UDim2.fromScale(1, 0),
             Visible = Config.Visible ~= false,
             ZIndex = (Groupbox.Container.ZIndex or 1) + 1,
             Parent = Groupbox.Container,
         })
+        Create.List(Holder, Enum.FillDirection.Vertical, 4)
 
         local Label = New("TextLabel", {
-            Size = UDim2.new(1, 0, 0, 16),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            Size = UDim2.fromScale(1, 0),
             Text = Config.Text or "",
             FontFace = "FontMedium",
-            TextSize = 13,
-            TextTransparency = 0.15,
+            TextColor3 = "FontColor",
+            TextSize = 12,
+            TextWrapped = true,
             TextXAlignment = Enum.TextXAlignment.Left,
             Visible = HasTitle,
+            LayoutOrder = 0,
+            ZIndex = Holder.ZIndex + 1,
+            Parent = Holder,
+        })
+
+        local DescLabel = New("TextLabel", {
+            AutomaticSize = Enum.AutomaticSize.Y,
+            Size = UDim2.fromScale(1, 0),
+            Text = Config.Description or "",
+            FontFace = "FontRegular",
+            TextColor3 = "MutedColor",
+            TextSize = 10,
+            TextWrapped = true,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Visible = HasDesc,
+            LayoutOrder = 1,
             ZIndex = Holder.ZIndex + 1,
             Parent = Holder,
         })
 
         local FieldRow = New("Frame", {
-            AnchorPoint = Vector2.new(0, 1),
             BackgroundTransparency = 1,
-            Position = UDim2.fromScale(0, 1),
-            Size = UDim2.new(1, 0, 0, 30),
+            Size = UDim2.new(1, 0, 0, 32),
+            LayoutOrder = 2,
             ZIndex = Holder.ZIndex + 1,
             Parent = Holder,
         })
-        Create.List(FieldRow, Enum.FillDirection.Horizontal, 6, {
-            VerticalAlignment = Enum.VerticalAlignment.Center,
-        })
+        Create.List(FieldRow, Enum.FillDirection.Horizontal, 6, { VerticalAlignment = Enum.VerticalAlignment.Center })
 
         local Trigger = New("TextButton", {
+            Name = "Trigger",
             Active = not Config.Disabled,
             BackgroundColor3 = "MainColor",
             BackgroundTransparency = "ControlTransparency",
@@ -7001,400 +7072,151 @@ __MODULES["elements/Dropdown"] = function()
         New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = Trigger })
         Create.Corner(Trigger, Primitives.Radius.Control)
         Create.Padding(Trigger, 0, 10, 0, 10)
-        local TriggerStroke = Create.Stroke(Trigger)
+        local TriggerStroke = Create.Stroke(Trigger, "OutlineColor", "StrokeTransparency", 1)
 
         local DisplayIcon = Icons.Create(nil, {
             AnchorPoint = Vector2.new(0, 0.5),
-            Position = UDim2.fromScale(0, 0.5),
-            Size = UDim2.fromOffset(16, 16),
+            Position = UDim2.new(0, 0, 0.5, 0),
+            Size = UDim2.fromOffset(14, 14),
             Visible = false,
             ZIndex = Trigger.ZIndex + 1,
             Parent = Trigger,
         })
-        Create.Corner(DisplayIcon, 4)
 
         local DisplayLabel = New("TextLabel", {
+            Position = UDim2.fromOffset(0, 0),
             Size = UDim2.new(1, -20, 1, 0),
-            Text = "---",
-            FontFace = "FontRegular",
-            TextSize = 13,
+            Text = Config.Placeholder or "Select...",
+            FontFace = "FontMedium",
+            TextColor3 = "FontColor",
+            TextSize = 12,
             TextTruncate = Enum.TextTruncate.AtEnd,
             TextXAlignment = Enum.TextXAlignment.Left,
             ZIndex = Trigger.ZIndex + 1,
             Parent = Trigger,
         })
 
-        local SearchBox: TextBox?
-        if Config.Searchable then
-            SearchBox = New("TextBox", {
-                BackgroundTransparency = 1,
-                PlaceholderText = "Search...",
-                Size = UDim2.new(1, -20, 1, 0),
-                FontFace = "FontRegular",
-                TextSize = 13,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                Visible = false,
-                ZIndex = Trigger.ZIndex + 2,
-                Parent = Trigger,
-            })
-        end
-
         local Chevron = Icons.Create("chevron-down", {
             AnchorPoint = Vector2.new(1, 0.5),
-            Position = UDim2.fromScale(1, 0.5),
+            Position = UDim2.new(1, 0, 0.5, 0),
             Size = UDim2.fromOffset(14, 14),
-            ImageTransparency = 0.3,
+            ImageColor3 = "MutedColor",
             ZIndex = Trigger.ZIndex + 1,
             Parent = Trigger,
         })
+
+        local AddonHost = New("Frame", {
+            AutomaticSize = Enum.AutomaticSize.X,
+            BackgroundTransparency = 1,
+            Size = UDim2.fromOffset(0, 24),
+            LayoutOrder = 2,
+            ZIndex = FieldRow.ZIndex + 1,
+            Parent = FieldRow,
+        })
+        Create.List(AddonHost, Enum.FillDirection.Horizontal, 4, { VerticalAlignment = Enum.VerticalAlignment.Center })
+
+        local DisabledSet: { [any]: boolean } = {}
+        for _, V in (Config.DisabledValues or {}) do DisabledSet[V] = true end
 
         local Obj = {
             Type = "Dropdown",
             Idx = Idx,
             Parent = Groupbox,
             Holder = Holder,
-            Label = Label,
-            Container = Trigger,
-            AddonHost = FieldRow,
-            Text = Config.Text,
-            Value = if Config.Multi then {} else nil,
+            TextLabel = Label,
+            AddonHost = AddonHost,
+            Text = Config.Text or tostring(Idx),
+            Description = Config.Description,
+            Placeholder = Config.Placeholder or "Select...",
             Values = Config.Values,
-            DefaultValues = Config.Values,
-            DisabledValues = Config.DisabledValues,
-            ValueImages = Config.ValueImages,
             Multi = Config.Multi == true,
+            Searchable = Config.Searchable == true,
+            Expandable = Config.Expandable ~= false,
             AllowNull = Config.AllowNull == true,
-            DragSelect = Config.Multi == true and not Library.IsMobile and Config.DragSelect == true,
-            KeepDisabledValuePosition = Config.KeepDisabledValuePosition == true,
-            AutoWidth = Config.AutoWidth == true,
             SpecialType = Config.SpecialType,
             ExcludeLocalPlayer = Config.ExcludeLocalPlayer == true,
             EnablePlayerImages = Config.EnablePlayerImages ~= false,
             FormatValue = Config.FormatValue,
-            FormatDisplayValue = Config.FormatDisplayValue,
-            FormatListValue = Config.FormatListValue,
+            Default = Config.Default,
+            Value = if Config.Multi then {} else nil,
             Disabled = Config.Disabled == true,
             Visible = Config.Visible ~= false,
-            Tooltip = Config.Tooltip,
-            DisabledTooltip = Config.DisabledTooltip,
-            TooltipTable = nil,
             Callback = Config.Callback,
-            Changed = Config.Changed,
+            Changed = nil :: ((any) -> ())?,
             Addons = {},
             Destroyed = false,
             Maid = Cleanup,
         }
 
-        local ItemHeight = 28
-        local MaxVisible = math.max(1, Config.MaxVisibleDropdownItems or 8)
-        local Expanded = false
-        local Expandable = Config.Expandable ~= false
-        local ShowToolbar = Expandable or Obj.Multi
-        local ToolbarH = if ShowToolbar then 28 else 0
-        local Pool: { any } = {}
-        local Entries: { any } = {}
-
-        local function ActiveVisibleLimit(): number
-            if not Expanded then
-                return MaxVisible
-            end
-            local VP = if Services.Workspace.CurrentCamera then Services.Workspace.CurrentCamera.ViewportSize else Vector2.new(1280, 720)
-            local MaxByScreen = math.max(MaxVisible, math.floor((VP.Y * 0.62 / Library.DPIScale - ToolbarH - 12) / ItemHeight))
-            return math.min(math.max(MaxVisible * 2, 16), MaxByScreen)
-        end
-
-        local function ResolveImage(Key: any, Raw: any): any
-            if Obj.ValueImages then
-                local Img = Obj.ValueImages[Key]
-                if Img == nil and Raw ~= nil then
-                    Img = Obj.ValueImages[Raw]
-                end
-                if Img ~= nil then
-                    return Img
-                end
-            end
+        local function ResolveIcon(Val: any): any
+            if ValueIconMap[Val] ~= nil then return ValueIconMap[Val] end
             if Obj.SpecialType == "Player" and Obj.EnablePlayerImages then
-                local Player = Services.Players:FindFirstChild(tostring(Raw or Key))
-                if Player and Player:IsA("Player") then
-                    return string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=48&h=48", Player.UserId)
+                local P = Services.Players:FindFirstChild(tostring(Val))
+                if P and P:IsA("Player") then
+                    return string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=48&h=48", P.UserId)
                 end
             end
             return nil
         end
 
-        local MenuPopup: any
-        local Hovered = false
-
-        local function PaintTrigger()
-            if Obj.Destroyed or Library.Unloaded then
-                return
-            end
-            local Open = MenuPopup and MenuPopup.Active
-            local Disabled = Obj.Disabled
-            local BaseT: number = Theme.Get("ControlTransparency")
-            Label.TextTransparency = if Disabled then 0.65 else 0.15
-            DisplayLabel.TextTransparency = if Disabled then 0.65 elseif Open and SearchBox then 1 else 0
-            Animator.Tween(Trigger, {
-                BackgroundTransparency = if Disabled then 0.72 elseif Open or Hovered then math.max(BaseT - 0.18, 0) else BaseT,
-            }, "Fast")
-            Animator.Tween(TriggerStroke, {
-                Color = if Open and not Disabled then Theme.Get("AccentColor") else Theme.Get("OutlineColor"),
-                Transparency = if Disabled then 0.75 elseif Open then 0.15 else Theme.Get("StrokeTransparency"),
-            }, "Fast")
-            Animator.Tween(Chevron, {
-                Rotation = if Open then 180 else 0,
-                ImageTransparency = if Disabled then 0.65 elseif Open or Hovered then 0 else 0.3,
-            }, "Fast")
+        local function FormatItem(Val: any): string
+            if Obj.FormatValue then return tostring(Obj.FormatValue(Val)) end
+            if ValueDisplayMap[Val] then return ValueDisplayMap[Val] end
+            return tostring(Val)
         end
-
-        local function GetListWidth(): number
-            local Width = math.max(150, Trigger.AbsoluteSize.X / Library.DPIScale)
-            if not Obj.AutoWidth and not Expanded then
-                return Width
-            end
-            local Font: Font = Theme.Get("Font")
-            for _, Entry in Entries do
-                if not Entry.IsDivider then
-                    local Bounds = Util.TextBounds(Entry.Formatted, Font, 12)
-                    Width = math.max(Width, math.ceil(Bounds.X) + (if Entry.Image then 64 else 44))
-                end
-            end
-            if Expanded then
-                Width = math.max(Width, math.floor(Trigger.AbsoluteSize.X / Library.DPIScale) + 80)
-            end
-            return math.min(Width, 460)
-        end
-
-        MenuPopup = Popup.Create({
-            Anchor = Trigger,
-            Size = function()
-                local Limit = ActiveVisibleLimit()
-                local ListH = math.clamp(#Entries * ItemHeight + 8, ItemHeight + 8, Limit * ItemHeight + 8)
-                return UDim2.fromOffset(GetListWidth(), ListH + ToolbarH)
-            end,
-            Placement = "bottom",
-            Scrollable = false,
-            Radius = Primitives.Radius.Card,
-            OnToggle = function(Active)
-                if SearchBox then
-                    SearchBox.Visible = Active
-                    if Active then
-                        SearchBox.Text = ""
-                        task.defer(function()
-                            if SearchBox and SearchBox.Visible then
-                                SearchBox:CaptureFocus()
-                            end
-                        end)
-                    else
-                        SearchBox:ReleaseFocus()
-                    end
-                end
-                PaintTrigger()
-            end,
-        })
-        Obj.Menu = MenuPopup
-
-        -- Pinned Toolbar (item count + Multi All/Clear + Expand toggle)
-        local ToolbarCountLabel: TextLabel?
-        local ExpandBtn: any = nil
-        if ShowToolbar then
-            local Toolbar = New("Frame", {
-                Name = "Toolbar",
-                BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, ToolbarH),
-                ZIndex = 3,
-                Parent = MenuPopup.Frame,
-            })
-            Create.Padding(Toolbar, 0, 6, 0, 10)
-
-            ToolbarCountLabel = New("TextLabel", {
-                Size = UDim2.new(0.55, 0, 1, 0),
-                Text = "",
-                FontFace = "FontMedium",
-                TextTransparency = 0.4,
-                TextSize = 10,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                ZIndex = 4,
-                Parent = Toolbar,
-            })
-
-            local ToolActions = New("Frame", {
-                AnchorPoint = Vector2.new(1, 0.5),
-                AutomaticSize = Enum.AutomaticSize.X,
-                BackgroundTransparency = 1,
-                Position = UDim2.fromScale(1, 0.5),
-                Size = UDim2.fromOffset(0, 20),
-                ZIndex = 4,
-                Parent = Toolbar,
-            })
-            Create.List(ToolActions, Enum.FillDirection.Horizontal, 4, {
-                VerticalAlignment = Enum.VerticalAlignment.Center,
-            })
-
-            if Obj.Multi then
-                local function MakeMiniAction(Caption: string, Order: number, OnClick: () -> ())
-                    local Btn = New("TextButton", {
-                        AutomaticSize = Enum.AutomaticSize.X,
-                        BackgroundColor3 = "MainColor",
-                        BackgroundTransparency = 0.45,
-                        Size = UDim2.fromOffset(0, 18),
-                        LayoutOrder = Order,
-                        ZIndex = 5,
-                        Parent = ToolActions,
-                    })
-                    Create.Corner(Btn, Primitives.Radius.Small)
-                    Create.Padding(Btn, 0, 6, 0, 6)
-                    New("TextLabel", {
-                        AutomaticSize = Enum.AutomaticSize.X,
-                        Size = UDim2.fromScale(0, 1),
-                        Text = Caption,
-                        FontFace = "FontSemi",
-                        TextSize = 10,
-                        TextTransparency = 0.15,
-                        ZIndex = 6,
-                        Parent = Btn,
-                    })
-                    Input.Track(Btn, {
-                        Hover = function(H)
-                            Animator.Tween(Btn, { BackgroundTransparency = if H then 0.2 else 0.45 }, "Fast")
-                        end,
-                        Click = OnClick,
-                    }, Cleanup)
-                end
-
-                MakeMiniAction("All", 1, function()
-                    for _, E in Entries do
-                        if not E.IsDivider and not E.IsDisabled then
-                            Obj.Value[E.Value] = true
-                        end
-                    end
-                    Obj:Display()
-                    Obj:RefreshPool()
-                    if not Obj.Disabled then
-                        if Library.UpdateDependencyBoxes then Library:UpdateDependencyBoxes() end
-                        Util.SafeCall(Obj.Callback, Obj.Value)
-                        Util.SafeCall(Obj.Changed, Obj.Value)
-                    end
-                end)
-
-                MakeMiniAction("Clear", 2, function()
-                    if not Obj.AllowNull then
-                        return
-                    end
-                    table.clear(Obj.Value)
-                    Obj:Display()
-                    Obj:RefreshPool()
-                    if not Obj.Disabled then
-                        if Library.UpdateDependencyBoxes then Library:UpdateDependencyBoxes() end
-                        Util.SafeCall(Obj.Callback, Obj.Value)
-                        Util.SafeCall(Obj.Changed, Obj.Value)
-                    end
-                end)
-            end
-
-            if Expandable then
-                ExpandBtn = Primitives.IconButton({
-                    Icon = "maximize-2",
-                    Size = 20,
-                    IconSize = 11,
-                    Filled = false,
-                    LayoutOrder = 10,
-                    ZIndex = 5,
-                    Parent = ToolActions,
-                    Callback = function()
-                        Obj:ToggleExpanded()
-                    end,
-                })
-                Cleanup:Give(ExpandBtn)
-            end
-
-            New("Frame", {
-                BackgroundColor3 = "OutlineColor",
-                BackgroundTransparency = 0.6,
-                Position = UDim2.fromOffset(0, ToolbarH - 1),
-                Size = UDim2.new(1, 0, 0, 1),
-                ZIndex = 3,
-                Parent = MenuPopup.Frame,
-            })
-        end
-
-        local ListScroll: ScrollingFrame = New("ScrollingFrame", {
-            Name = "ListScroll",
-            Position = UDim2.fromOffset(0, ToolbarH),
-            Size = UDim2.new(1, 0, 1, -ToolbarH),
-            AutomaticCanvasSize = Enum.AutomaticSize.None,
-            CanvasSize = UDim2.new(),
-            ScrollBarThickness = 0,
-            ZIndex = 2,
-            Parent = MenuPopup.Frame,
-        })
 
         local function ValueExists(Val: any): boolean
-            if IsDivider(Val) then
-                return false
+            for _, V in Obj.Values do
+                if not IsDivider(V) and V == Val then return true end
             end
-            if Util.IsArray(Obj.Values) then
-                for _, Existing in Obj.Values do
-                    if Existing == Val then
-                        return true
-                    end
-                end
-                return false
-            end
-            return Obj.Values[Val] ~= nil
+            return false
         end
 
-        function Obj:GetActiveValues(ReturnCount: boolean?)
-            local Out = {}
+        local function FireChanged()
+            if Obj.Disabled then return end
+            Util.SafeCall(Obj.Callback, Obj.Value)
+            if Obj.Changed then Util.SafeCall(Obj.Changed, Obj.Value) end
+            if Library.UpdateDependencyBoxes then Library:UpdateDependencyBoxes() end
+        end
+
+        function Obj:GetActiveValues(ReturnCount: boolean?): any
             if Obj.Multi then
-                for Key, Active in Obj.Value do
-                    if Active then
-                        table.insert(Out, Key)
-                    end
+                local Out = {}
+                for K, Active in (Obj.Value or {}) do
+                    if Active then table.insert(Out, K) end
                 end
-            elseif Obj.Value ~= nil then
-                table.insert(Out, Obj.Value)
+                return if ReturnCount then #Out else Out
             end
-            return if ReturnCount then #Out else Out
+            if ReturnCount then return if Obj.Value ~= nil then 1 else 0 end
+            return if Obj.Value ~= nil then { Obj.Value } else {}
         end
 
         function Obj:Display()
-            if Obj.Destroyed or Library.Unloaded then
-                return
-            end
-            local IsDict = not Util.IsArray(Obj.Values)
-            local Formatter = Obj.FormatDisplayValue or Obj.FormatValue
-            local FirstImg: any = nil
             local Text = ""
-
+            local FirstIcon: any = nil
             if Obj.Multi then
                 local Parts = {}
-                for Key, Raw in Obj.Values do
-                    if IsDivider(Raw) then
-                        continue
-                    end
-                    local Val = if IsDict then Key else Raw
-                    if Obj.Value[Val] then
-                        if FirstImg == nil then
-                            FirstImg = ResolveImage(Val, Raw)
-                        end
-                        table.insert(Parts, tostring(if Formatter then Formatter(Raw) elseif ValueDisplayMap[Val] then ValueDisplayMap[Val] else Raw))
+                for _, Val in Obj.Values do
+                    if not IsDivider(Val) and Obj.Value[Val] then
+                        if not FirstIcon then FirstIcon = ResolveIcon(Val) end
+                        table.insert(Parts, FormatItem(Val))
                     end
                 end
                 Text = table.concat(Parts, ", ")
             elseif Obj.Value ~= nil then
-                local Raw = if IsDict then Obj.Values[Obj.Value] else Obj.Value
-                FirstImg = ResolveImage(Obj.Value, Raw)
-                Text = tostring(if Formatter then Formatter(Raw) elseif ValueDisplayMap[Obj.Value] then ValueDisplayMap[Obj.Value] else Raw)
+                FirstIcon = ResolveIcon(Obj.Value)
+                Text = FormatItem(Obj.Value)
             end
 
-            DisplayLabel.Text = if Text == "" then "---" else Text
-            if FirstImg ~= nil then
-                Icons.Apply(DisplayIcon, FirstImg)
+            local IsEmpty = Text == ""
+            DisplayLabel.Text = if IsEmpty then Obj.Placeholder else Text
+            DisplayLabel.TextColor3 = if IsEmpty then Theme.Get("MutedColor") else Theme.Get("FontColor")
+            if FirstIcon ~= nil then
+                Icons.Apply(DisplayIcon, FirstIcon)
                 DisplayIcon.Visible = true
-                DisplayIcon.ImageColor3 = if Icons.IsImage(FirstImg) then Color3.new(1, 1, 1) else Theme.Get("FontColor")
-                DisplayLabel.Position = UDim2.fromOffset(22, 0)
-                DisplayLabel.Size = UDim2.new(1, -42, 1, 0)
+                DisplayIcon.ImageColor3 = if Icons.IsImage(FirstIcon) then Color3.new(1, 1, 1) else Theme.Get("AccentColor")
+                DisplayLabel.Position = UDim2.fromOffset(20, 0)
+                DisplayLabel.Size = UDim2.new(1, -38, 1, 0)
             else
                 DisplayIcon.Visible = false
                 DisplayLabel.Position = UDim2.fromOffset(0, 0)
@@ -7402,378 +7224,387 @@ __MODULES["elements/Dropdown"] = function()
             end
         end
 
-        local function RecomputeEntries()
-            table.clear(Entries)
-            local IsDict = not Util.IsArray(Obj.Values)
-            local Formatter = Obj.FormatListValue or Obj.FormatValue
-            local Query = if SearchBox then Util.Trim(SearchBox.Text) else ""
-            local IsSearching = Query ~= ""
+        --// Sticky Floating Droplist \\--
+        local DropOpen = false
+        local DropMaid = Maid.new()
+        local DropPanel: Frame? = nil
+        local DropRowsHost: ScrollingFrame? = nil
+        local DropSearchBox: TextBox? = nil
+        local DropCountLbl: TextLabel? = nil
+        local Hovered = false
 
-            local Keys = {}
-            for Key in Obj.Values do
-                table.insert(Keys, Key)
+        local function PaintTrigger()
+            if Obj.Destroyed or Library.Unloaded then return end
+            local Dis = Obj.Disabled
+            Animator.Tween(TriggerStroke, {
+                Color = if DropOpen and not Dis then Theme.Get("AccentColor") elseif Hovered and not Dis then Theme.Get("AccentColor") else Theme.Get("OutlineColor"),
+                Transparency = if Dis then 0.72 elseif DropOpen then 0.15 elseif Hovered then 0.45 else Theme.Get("StrokeTransparency"),
+            }, "Fast")
+            Animator.Tween(Chevron, {
+                Rotation = if DropOpen then 180 else 0,
+                ImageColor3 = if DropOpen or Hovered then Theme.Get("AccentColor") else Theme.Get("MutedColor"),
+            }, "Fast")
+        end
+
+        local function CloseDrop()
+            if not DropOpen then return end
+            DropOpen = false
+            DropMaid:Clean()
+            if DropPanel then
+                DropPanel:Destroy()
+                DropPanel = nil
+                DropRowsHost = nil
+                DropSearchBox = nil
+                DropCountLbl = nil
             end
-            if not IsDict then
-                table.sort(Keys)
+            PaintTrigger()
+        end
+
+        local function RebuildDropRows()
+            if not DropRowsHost or not DropPanel then return end
+            for _, C in DropRowsHost:GetChildren() do
+                if C:IsA("GuiObject") then C:Destroy() end
             end
 
-            local ActiveList = {}
-            local DisabledList = {}
-            local OrderNum = 0
+            local Query = if DropSearchBox then string.lower(Util.Trim(DropSearchBox.Text or "")) else ""
+            local VisibleCount = 0
+            local TotalItems = 0
 
-            for _, Key in Keys do
-                local Raw = Obj.Values[Key]
-                if IsDivider(Raw) then
-                    if not IsSearching and not IsDict then
-                        table.insert(ActiveList, { IsDivider = true, Title = Raw.Title, Order = OrderNum })
+            for i, Val in Obj.Values do
+                if IsDivider(Val) then
+                    if Query == "" then
+                        local Div = New("TextLabel", {
+                            Size = UDim2.new(1, 0, 0, 18),
+                            Text = if Val.Title then string.upper(tostring(Val.Title)) else "───",
+                            FontFace = "FontBold",
+                            TextColor3 = "MutedColor",
+                            TextTransparency = 0.35,
+                            TextSize = 9,
+                            TextXAlignment = Enum.TextXAlignment.Left,
+                            LayoutOrder = i,
+                            ZIndex = DropRowsHost.ZIndex + 1,
+                            Parent = DropRowsHost,
+                        })
+                        Create.Padding(Div, 2, 6, 0, 6)
                     end
                     continue
                 end
 
-                local Val = if IsDict then Key else Raw
-                local Formatted = tostring(if Formatter then Formatter(Raw) elseif ValueDisplayMap[Val] then ValueDisplayMap[Val] else Raw)
-                local Score = 0
-                if IsSearching then
-                    local Matched, S = Util.Fuzzy(Formatted, Query)
-                    if not Matched then
-                        continue
-                    end
-                    Score = S
-                end
-
-                local IsDis = table.find(Obj.DisabledValues, Val) ~= nil
-                    or (Raw ~= Val and table.find(Obj.DisabledValues, Raw) ~= nil)
-
-                OrderNum += 1
-                local Entry = {
-                    Value = Val,
-                    Raw = Raw,
-                    Formatted = Formatted,
-                    IsDisabled = IsDis,
-                    Image = ResolveImage(Val, Raw),
-                    Score = Score,
-                    Order = OrderNum,
-                }
-
-                if IsDis and not Obj.KeepDisabledValuePosition then
-                    table.insert(DisabledList, Entry)
-                else
-                    table.insert(ActiveList, Entry)
-                end
-            end
-
-            if IsSearching then
-                table.sort(ActiveList, function(A, B)
-                    if A.Score ~= B.Score then
-                        return A.Score > B.Score
-                    end
-                    return A.Order < B.Order
-                end)
-            end
-
-            for _, Entry in ActiveList do
-                table.insert(Entries, Entry)
-            end
-            for _, Entry in DisabledList do
-                table.insert(Entries, Entry)
-            end
-        end
-
-        -- Drag-select state (multi mode)
-        local Dragging = false
-        local DragStartIdx: number? = nil
-        local DragInitial: { [any]: boolean } = {}
-        local DragMaid = Maid.new()
-
-        local function StopDrag()
-            Dragging = false
-            DragStartIdx = nil
-            table.clear(DragInitial)
-            DragMaid:Clean()
-        end
-
-        local function UpdateToolbarCount()
-            if not ToolbarCountLabel then
-                return
-            end
-            local Selectable = 0
-            for _, E in Entries do
-                if not E.IsDivider then
-                    Selectable += 1
-                end
-            end
-            if Obj.Multi then
-                ToolbarCountLabel.Text = string.format("%d / %d selected", Obj:GetActiveValues(true), Selectable)
-            else
-                ToolbarCountLabel.Text = string.format("%d %s", Selectable, if Selectable == 1 then "option" else "options")
-            end
-        end
-
-        local function UpdatePool()
-            local Total = #Entries
-            local PoolCount = #Pool
-            if PoolCount == 0 then
-                return
-            end
-            local ScrollY = ListScroll.CanvasPosition.Y / Library.DPIScale
-            local First = if Total <= PoolCount then 1 else math.clamp(math.floor(ScrollY / ItemHeight) + 1, 1, Total - PoolCount + 1)
-            UpdateToolbarCount()
-
-            for Slot, Row in Pool do
-                local Index = First + Slot - 1
-                local Entry = Entries[Index]
-                Row.Entry = Entry
-                Row.Index = Index
-
-                if not Entry then
-                    Row.Frame.Visible = false
+                TotalItems += 1
+                local LabelText = FormatItem(Val)
+                if Query ~= "" and not string.find(string.lower(LabelText), Query, 1, true) then
                     continue
                 end
 
-                Row.Frame.Visible = true
-                Row.Frame.Position = UDim2.fromOffset(4, 4 + (Index - 1) * ItemHeight)
-                Row.Frame.Size = UDim2.new(1, -8, 0, ItemHeight - 2)
+                VisibleCount += 1
+                local IsDis = DisabledSet[Val] == true
+                local Selected = if Obj.Multi then (Obj.Value[Val] == true) else (Obj.Value == Val)
+                local ItemIcon = ResolveIcon(Val)
 
-                if Entry.IsDivider then
-                    Row.Button.Visible = false
-                    Row.Divider.Visible = true
-                    Row.DividerLabel.Text = if Entry.Title then Util.Spaced(tostring(Entry.Title)) else ""
-                    Row.DividerLabel.Visible = Entry.Title ~= nil and Entry.Title ~= ""
-                else
-                    Row.Divider.Visible = false
-                    Row.Button.Visible = true
-                    Row.Label.Text = Entry.Formatted
-                    if Entry.Image then
-                        Icons.Apply(Row.Icon, Entry.Image)
-                        Row.Icon.Visible = true
-                        Row.Icon.ImageColor3 = if Icons.IsImage(Entry.Image) then Color3.new(1, 1, 1) else Theme.Get("FontColor")
-                        Row.Label.Position = UDim2.fromOffset(24, 0)
-                        Row.Label.Size = UDim2.new(1, -44, 1, 0)
-                    else
-                        Row.Icon.Visible = false
-                        Row.Label.Position = UDim2.fromOffset(0, 0)
-                        Row.Label.Size = UDim2.new(1, -20, 1, 0)
-                    end
-                    Row:Paint()
-                end
-            end
-        end
-
-        local function FireChanged()
-            if not Obj.Disabled then
-                if Library.UpdateDependencyBoxes then
-                    Library:UpdateDependencyBoxes()
-                end
-                Util.SafeCall(Obj.Callback, Obj.Value)
-                Util.SafeCall(Obj.Changed, Obj.Value)
-            end
-        end
-
-        local function ApplyDragRange(TargetIdx: number)
-            if not DragStartIdx then
-                return
-            end
-            local Lo = math.min(DragStartIdx, TargetIdx)
-            local Hi = math.max(DragStartIdx, TargetIdx)
-            for Index, Entry in Entries do
-                if Entry.IsDivider or Entry.IsDisabled then
-                    continue
-                end
-                local Initial = DragInitial[Entry.Value] == true
-                local NextState = if Index >= Lo and Index <= Hi then not Initial else Initial
-                Obj.Value[Entry.Value] = if NextState then true else nil
-            end
-            if not Obj.AllowNull and Obj:GetActiveValues(true) == 0 then
-                local StartEntry = Entries[DragStartIdx]
-                if StartEntry and not StartEntry.IsDivider then
-                    Obj.Value[StartEntry.Value] = true
-                end
-            end
-            UpdatePool()
-        end
-
-        local function EnsurePool()
-            local Needed = ActiveVisibleLimit() + 2
-            if #Pool >= Needed then
-                return
-            end
-            for _ = #Pool + 1, Needed do
-                local SlotFrame = New("Frame", {
-                    BackgroundTransparency = 1,
-                    Visible = false,
-                    ZIndex = 2,
-                    Parent = ListScroll,
+                local Row = New("TextButton", {
+                    Name = "Opt_" .. tostring(i),
+                    BackgroundColor3 = if Selected then "AccentDim" else "MainColor",
+                    BackgroundTransparency = if Selected then 0.15 else 1,
+                    Size = UDim2.new(1, 0, 0, 28),
+                    LayoutOrder = i,
+                    ZIndex = DropRowsHost.ZIndex + 1,
+                    Parent = DropRowsHost,
                 })
+                Create.Corner(Row, 6)
+                Create.Padding(Row, 0, 8, 0, 8)
 
-                local RowBtn = New("TextButton", {
-                    BackgroundColor3 = "MainColor",
-                    BackgroundTransparency = 1,
-                    Size = UDim2.fromScale(1, 1),
-                    ZIndex = 2,
-                    Parent = SlotFrame,
-                })
-                Create.Corner(RowBtn, Primitives.Radius.Small)
-                Create.Padding(RowBtn, 0, 8, 0, 8)
-
-                local RowIcon = Icons.Create(nil, {
+                local AccentBar = New("Frame", {
                     AnchorPoint = Vector2.new(0, 0.5),
-                    Position = UDim2.fromScale(0, 0.5),
-                    Size = UDim2.fromOffset(16, 16),
-                    Visible = false,
-                    ZIndex = 3,
-                    Parent = RowBtn,
+                    Position = UDim2.new(0, -4, 0.5, 0),
+                    Size = UDim2.fromOffset(3, 14),
+                    BackgroundColor3 = "AccentColor",
+                    Visible = Selected,
+                    ZIndex = Row.ZIndex + 1,
+                    Parent = Row,
                 })
-                Create.Corner(RowIcon, 4)
+                Create.Corner(AccentBar, "full")
 
-                local RowLabel = New("TextLabel", {
-                    Size = UDim2.new(1, -20, 1, 0),
-                    Text = "",
-                    FontFace = "FontMedium",
+                local TextOffset = 4
+                if ItemIcon ~= nil then
+                    Icons.Create(ItemIcon, {
+                        AnchorPoint = Vector2.new(0, 0.5),
+                        Position = UDim2.new(0, 4, 0.5, 0),
+                        Size = UDim2.fromOffset(14, 14),
+                        ImageColor3 = if Icons.IsImage(ItemIcon) then Color3.new(1, 1, 1) elseif Selected then "AccentColor" else "MutedColor",
+                        ZIndex = Row.ZIndex + 1,
+                        Parent = Row,
+                    })
+                    TextOffset = 24
+                end
+
+                New("TextLabel", {
+                    Position = UDim2.fromOffset(TextOffset, 0),
+                    Size = UDim2.new(1, -(TextOffset + 20), 1, 0),
+                    Text = LabelText,
+                    FontFace = if Selected then "FontSemi" else "FontRegular",
+                    TextColor3 = if Selected then "FontColor" else "MutedColor",
+                    TextTransparency = if IsDis then 0.6 else 0,
                     TextSize = 12,
                     TextTruncate = Enum.TextTruncate.AtEnd,
                     TextXAlignment = Enum.TextXAlignment.Left,
-                    ZIndex = 3,
-                    Parent = RowBtn,
+                    ZIndex = Row.ZIndex + 1,
+                    Parent = Row,
                 })
 
-                local Check = Icons.Create("check", {
-                    AnchorPoint = Vector2.new(1, 0.5),
-                    Position = UDim2.fromScale(1, 0.5),
-                    Size = UDim2.fromOffset(13, 13),
-                    ImageColor3 = "AccentColor",
-                    ImageTransparency = 1,
-                    ZIndex = 3,
-                    Parent = RowBtn,
-                })
-
-                -- Divider visuals
-                local DivFrame = New("Frame", {
-                    BackgroundTransparency = 1,
-                    Size = UDim2.fromScale(1, 1),
-                    Visible = false,
-                    ZIndex = 2,
-                    Parent = SlotFrame,
-                })
-                Create.Padding(DivFrame, 0, 8, 0, 8)
-                Create.List(DivFrame, Enum.FillDirection.Horizontal, 6, { VerticalAlignment = Enum.VerticalAlignment.Center })
-                local Line1 = New("Frame", { BackgroundColor3 = "OutlineColor", BackgroundTransparency = 0.55, Size = UDim2.new(0.5, 0, 0, 1), Parent = DivFrame })
-                New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = Line1 })
-                local DivLabel = New("TextLabel", { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), TextSize = 10, TextTransparency = 0.45, FontFace = "FontSemi", LayoutOrder = 1, Parent = DivFrame })
-                local Line2 = New("Frame", { BackgroundColor3 = "OutlineColor", BackgroundTransparency = 0.55, Size = UDim2.new(0.5, 0, 0, 1), LayoutOrder = 2, Parent = DivFrame })
-                New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = Line2 })
-
-                local RowHovered = false
-                local Row = {
-                    Frame = SlotFrame,
-                    Button = RowBtn,
-                    Icon = RowIcon,
-                    Label = RowLabel,
-                    Check = Check,
-                    Divider = DivFrame,
-                    DividerLabel = DivLabel,
-                    Entry = nil,
-                    Index = nil,
-                }
-
-                function Row:Paint()
-                    local Entry = Row.Entry
-                    if not Entry or Entry.IsDivider then
-                        return
-                    end
-                    local Selected = if Obj.Multi then Obj.Value[Entry.Value] == true else Obj.Value == Entry.Value
-                    RowBtn.BackgroundTransparency = if Selected then 0.25 elseif RowHovered and not Entry.IsDisabled then 0.55 else 1
-                    RowLabel.TextTransparency = if Entry.IsDisabled then 0.65 elseif Selected or RowHovered then 0 else 0.25
-                    Check.ImageTransparency = if Selected then 0 else 1
-                    Check.ImageColor3 = Theme.Get("AccentColor")
+                if Selected then
+                    Icons.Create("check", {
+                        AnchorPoint = Vector2.new(1, 0.5),
+                        Position = UDim2.new(1, 0, 0.5, 0),
+                        Size = UDim2.fromOffset(13, 13),
+                        ImageColor3 = "AccentColor",
+                        ZIndex = Row.ZIndex + 1,
+                        Parent = Row,
+                    })
                 end
 
-                Input.Track(RowBtn, {
-                    Hover = function(H)
-                        RowHovered = H
-                        Row:Paint()
-                    end,
-                    Click = function()
-                        local Entry = Row.Entry
-                        if not Entry or Entry.IsDivider or Entry.IsDisabled or Dragging then
-                            return
-                        end
-                        if Obj.Multi then
-                            local WasSelected = Obj.Value[Entry.Value] == true
-                            if WasSelected and not Obj.AllowNull and Obj:GetActiveValues(true) <= 1 then
-                                return
-                            end
-                            Obj.Value[Entry.Value] = if WasSelected then nil else true
+                Row.MouseEnter:Connect(function()
+                    if not Selected and not IsDis then
+                        Animator.Tween(Row, { BackgroundTransparency = 0.55 }, "Fast")
+                    end
+                end)
+                Row.MouseLeave:Connect(function()
+                    if not Selected then
+                        Animator.Tween(Row, { BackgroundTransparency = 1 }, "Fast")
+                    end
+                end)
+                Row.MouseButton1Click:Connect(function()
+                    if IsDis or Obj.Destroyed then return end
+                    if Obj.Multi then
+                        local Was = Obj.Value[Val] == true
+                        if Was and not Obj.AllowNull and Obj:GetActiveValues(true) <= 1 then return end
+                        Obj.Value[Val] = if Was then nil else true
+                        Obj:Display()
+                        RebuildDropRows()
+                        FireChanged()
+                    else
+                        if Obj.Value == Val then
+                            if not Obj.AllowNull then CloseDrop(); return end
+                            Obj.Value = nil
                         else
-                            if Obj.Value == Entry.Value then
-                                if not Obj.AllowNull then
-                                    MenuPopup:Close()
-                                    return
-                                end
-                                Obj.Value = nil
-                            else
-                                Obj.Value = Entry.Value
-                            end
-                            MenuPopup:Close()
+                            Obj.Value = Val
                         end
                         Obj:Display()
-                        UpdatePool()
                         FireChanged()
-                    end,
-                }, Cleanup)
-
-                Cleanup:Connect(RowBtn.InputBegan, function(InputObj: InputObject)
-                    if not (Obj.Multi and Obj.DragSelect) or not Input.IsClick(InputObj) then
-                        return
+                        CloseDrop()
                     end
-                    local Entry = Row.Entry
-                    if not Entry or Entry.IsDivider or Entry.IsDisabled then
-                        return
-                    end
+                end)
+            end
 
-                    Dragging = true
-                    DragStartIdx = Row.Index
-                    table.clear(DragInitial)
-                    for _, E in Entries do
-                        if not E.IsDivider then
-                            DragInitial[E.Value] = Obj.Value[E.Value] == true
+            if VisibleCount == 0 then
+                New("TextLabel", {
+                    Size = UDim2.new(1, 0, 0, 28),
+                    Text = "No matching options",
+                    FontFace = "FontRegular",
+                    TextColor3 = "MutedColor",
+                    TextSize = 11,
+                    ZIndex = DropRowsHost.ZIndex + 1,
+                    Parent = DropRowsHost,
+                })
+            end
+
+            if DropCountLbl then
+                DropCountLbl.Text = tostring(Obj:GetActiveValues(true)) .. "/" .. tostring(TotalItems)
+            end
+
+            local MaxVis = Config.MaxVisible or 6
+            local ListH = math.clamp(math.max(1, VisibleCount) * 30 + 8, 36, MaxVis * 30 + 8)
+            DropRowsHost.Size = UDim2.new(1, 0, 0, ListH)
+        end
+
+        local function OpenDrop()
+            if Obj.Destroyed or Obj.Disabled then return end
+            if DropOpen then CloseDrop(); return end
+            DropOpen = true
+            PaintTrigger()
+
+            local Panel = New("Frame", {
+                Name = "PlutoDropList_" .. tostring(Idx),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundColor3 = "PanelColor",
+                BackgroundTransparency = 0.04,
+                Size = UDim2.fromOffset(math.max(160, Trigger.AbsoluteSize.X / Library.DPIScale), 0),
+                ClipsDescendants = true,
+                ZIndex = 180,
+                Parent = Library.Layers.Popups,
+            })
+            Screen.AddScale(Panel)
+            Create.Corner(Panel, 10)
+            Create.Stroke(Panel, "OutlineColor", 0.14, 1)
+            Primitives.Shadow(Panel, 34, 0.42)
+            Theme.RegisterUIBlur(Panel)
+            Create.List(Panel, Enum.FillDirection.Vertical, 0)
+            DropPanel = Panel
+
+            -- Optional Header Toolbar (Search + All/Clear + Expand to Grid Modal)
+            local ShowTopBar = Obj.Searchable or Obj.Multi or Obj.Expandable
+            if ShowTopBar then
+                local TopBar = New("Frame", {
+                    BackgroundColor3 = "BackgroundColor",
+                    BackgroundTransparency = 0.35,
+                    Size = UDim2.new(1, 0, 0, 32),
+                    LayoutOrder = 0,
+                    ZIndex = 181,
+                    Parent = Panel,
+                })
+                Create.Padding(TopBar, 0, 8, 0, 8)
+                Create.List(TopBar, Enum.FillDirection.Horizontal, 5, { VerticalAlignment = Enum.VerticalAlignment.Center })
+
+                if Obj.Searchable then
+                    Icons.Create("search", {
+                        Size = UDim2.fromOffset(12, 12),
+                        ImageColor3 = "MutedColor",
+                        LayoutOrder = 0,
+                        ZIndex = 182,
+                        Parent = TopBar,
+                    })
+                    local SB = New("TextBox", {
+                        Size = UDim2.new(1, 0, 1, 0),
+                        PlaceholderText = "Search...",
+                        FontFace = "FontRegular",
+                        TextSize = 11,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        LayoutOrder = 1,
+                        ZIndex = 182,
+                        Parent = TopBar,
+                    })
+                    New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = SB })
+                    DropSearchBox = SB
+                    DropMaid:Give(SB:GetPropertyChangedSignal("Text"):Connect(RebuildDropRows))
+                else
+                    local Count = New("TextLabel", {
+                        Size = UDim2.new(1, 0, 1, 0),
+                        Text = "",
+                        FontFace = "FontSemi",
+                        TextColor3 = "MutedColor",
+                        TextSize = 10,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        LayoutOrder = 1,
+                        ZIndex = 182,
+                        Parent = TopBar,
+                    })
+                    New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = Count })
+                    DropCountLbl = Count
+                end
+
+                if Obj.Multi then
+                    local function Mini(Cap: string, Order: number, Fn: () -> ())
+                        local B = New("TextButton", {
+                            AutomaticSize = Enum.AutomaticSize.X,
+                            BackgroundColor3 = "MainColor",
+                            Size = UDim2.fromOffset(0, 20),
+                            Text = Cap,
+                            FontFace = "FontSemi",
+                            TextColor3 = "MutedColor",
+                            TextSize = 10,
+                            LayoutOrder = Order,
+                            ZIndex = 182,
+                            Parent = TopBar,
+                        })
+                        Create.Corner(B, 5)
+                        Create.Padding(B, 0, 6, 0, 6)
+                        DropMaid:Give(B.MouseButton1Click:Connect(Fn))
+                    end
+                    Mini("All", 2, function()
+                        for _, V in Obj.Values do
+                            if not IsDivider(V) and not DisabledSet[V] then Obj.Value[V] = true end
                         end
-                    end
-                    ApplyDragRange(Row.Index :: number)
-
-                    DragMaid:Clean()
-                    DragMaid:Connect(UserInputService.InputChanged, function(ChangeObj: InputObject)
-                        if not Input.IsMove(ChangeObj) then
-                            return
-                        end
-                        local Point = Input.MousePosition()
-                        for _, Other in Pool do
-                            if Other.Entry and Other.Frame.Visible and Input.IsOver(Other.Button, Point) then
-                                ApplyDragRange(Other.Index)
-                                break
+                        Obj:Display(); RebuildDropRows(); FireChanged()
+                    end)
+                    Mini("Clear", 3, function()
+                        table.clear(Obj.Value)
+                        if not Obj.AllowNull then
+                            for _, V in Obj.Values do
+                                if not IsDivider(V) and not DisabledSet[V] then Obj.Value[V] = true; break end
                             end
                         end
+                        Obj:Display(); RebuildDropRows(); FireChanged()
                     end)
-                    DragMaid:Connect(UserInputService.InputEnded, function(EndObj: InputObject)
-                        if EndObj.UserInputType == InputObj.UserInputType then
-                            StopDrag()
-                            Obj:Display()
-                            FireChanged()
-                        end
-                    end)
-                end)
+                end
 
-                table.insert(Pool, Row)
+                if Obj.Expandable then
+                    local ExpBtn = Primitives.IconButton({
+                        Icon = "maximize-2",
+                        Size = 20,
+                        IconSize = 11,
+                        Filled = false,
+                        LayoutOrder = 4,
+                        ZIndex = 182,
+                        Parent = TopBar,
+                        Callback = function()
+                            CloseDrop()
+                            Obj:OpenExtendModal()
+                        end,
+                    })
+                    DropMaid:Give(ExpBtn)
+                end
+
+                New("Frame", {
+                    BackgroundColor3 = "OutlineColor",
+                    BackgroundTransparency = 0.5,
+                    Size = UDim2.new(1, 0, 0, 1),
+                    LayoutOrder = 1,
+                    ZIndex = 181,
+                    Parent = Panel,
+                })
             end
+
+            local RowsHost = New("ScrollingFrame", {
+                AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                CanvasSize = UDim2.new(),
+                Size = UDim2.new(1, 0, 0, 120),
+                ScrollBarThickness = 0,
+                LayoutOrder = 2,
+                ZIndex = 181,
+                Parent = Panel,
+            })
+            Create.Padding(RowsHost, 4, 5, 4, 5)
+            Create.List(RowsHost, Enum.FillDirection.Vertical, 2)
+            DropRowsHost = RowsHost
+
+            RebuildDropRows()
+
+            -- Sticky live position tracking (auto-flips upward if near bottom of viewport)
+            local function SyncPos()
+                if not DropPanel or not Trigger or not Trigger.Parent or not Trigger.Visible then
+                    CloseDrop()
+                    return
+                end
+                local VP = if Services.Workspace.CurrentCamera then Services.Workspace.CurrentCamera.ViewportSize else Vector2.new(1280, 720)
+                local Scale = math.max(0.5, Library.DPIScale)
+                local Pos = Trigger.AbsolutePosition
+                local Sz = Trigger.AbsoluteSize
+                local PanelW = math.max(160, Sz.X / Scale)
+                local PanelH = DropPanel.AbsoluteSize.Y
+                local BelowY = Pos.Y + Sz.Y + 5
+                local AboveY = Pos.Y - PanelH - 5
+                local UseY = if (BelowY + PanelH > VP.Y - 12 and AboveY > 12) then AboveY else BelowY
+                DropPanel.Size = UDim2.fromOffset(PanelW, 0)
+                DropPanel.Position = UDim2.fromOffset(math.clamp(Pos.X, 8, VP.X - PanelW * Scale - 8), UseY)
+            end
+            SyncPos()
+            DropMaid:Give(RunService.RenderStepped:Connect(SyncPos))
+
+            -- Outside click dismissal
+            DropMaid:Give(UserInputService.InputBegan:Connect(function(I: InputObject)
+                if not DropOpen or not Input.IsClick(I) then return end
+                local P = Vector2.new(I.Position.X, I.Position.Y)
+                local function Inside(G: GuiObject?): boolean
+                    if not G then return false end
+                    local AP, AS = G.AbsolutePosition, G.AbsoluteSize
+                    return P.X >= AP.X and P.X <= AP.X + AS.X and P.Y >= AP.Y and P.Y <= AP.Y + AS.Y
+                end
+                if not Inside(DropPanel) and not Inside(Trigger) then
+                    CloseDrop()
+                end
+            end))
         end
 
-        function Obj:RecalculateListSize()
-            local ContentH = #Entries * ItemHeight + 8
-            ListScroll.CanvasSize = UDim2.fromOffset(0, ContentH)
-            local Limit = ActiveVisibleLimit()
-            local ViewH = math.clamp(ContentH, ItemHeight + 8, Limit * ItemHeight + 8) + ToolbarH
-            MenuPopup:SetSize(UDim2.fromOffset(GetListWidth(), ViewH))
-        end
-
+        --// Blurred Responsive Icon Grid Modal \\--
         local ExtendBackdrop: TextButton? = nil
 
         function Obj:CloseExtendModal()
@@ -7781,31 +7612,17 @@ __MODULES["elements/Dropdown"] = function()
                 ExtendBackdrop:Destroy()
                 ExtendBackdrop = nil
             end
-            Expanded = false
-            if ExpandBtn then
-                ExpandBtn:SetIcon("maximize-2")
-                ExpandBtn:SetActive(false)
-            end
         end
 
         function Obj:OpenExtendModal()
-            if Obj.Destroyed or Obj.Disabled then
-                return
-            end
+            if Obj.Destroyed or Obj.Disabled then return end
             Obj:CloseExtendModal()
-            if MenuPopup and MenuPopup.Active then
-                MenuPopup:Close()
-            end
-            Expanded = true
-            if ExpandBtn then
-                ExpandBtn:SetIcon("minimize-2")
-                ExpandBtn:SetActive(true)
-            end
+            CloseDrop()
 
             local Backdrop = New("TextButton", {
-                Name = "DropdownExtendModal",
+                Name = "PlutoDropdownModal",
                 AutoButtonColor = false,
-                BackgroundColor3 = Color3.fromRGB(4, 4, 6),
+                BackgroundColor3 = Color3.fromRGB(4, 5, 8),
                 BackgroundTransparency = 0.42,
                 Size = UDim2.fromScale(1, 1),
                 Text = "",
@@ -7816,31 +7633,32 @@ __MODULES["elements/Dropdown"] = function()
             ExtendBackdrop = Backdrop
 
             local Modal = New("Frame", {
-                Name = "ModalCard",
+                Name = "GridModal",
                 Active = true,
                 AnchorPoint = Vector2.new(0.5, 0.5),
                 BackgroundColor3 = "BackgroundColor",
                 BackgroundTransparency = "WindowTransparency",
                 Position = UDim2.fromScale(0.5, 0.5),
-                Size = UDim2.fromOffset(440, 380),
+                Size = UDim2.fromOffset(480, 400),
                 ClipsDescendants = true,
                 ZIndex = 231,
                 Parent = Backdrop,
             })
-            Create.Corner(Modal, Primitives.Radius.Window)
-            Create.Stroke(Modal, "OutlineColor", 0.15, 1)
+            Screen.AddScale(Modal)
+            Create.Corner(Modal, 12)
+            Create.Stroke(Modal, "OutlineColor", 0.14, 1)
+            Primitives.Shadow(Modal, 48, 0.42)
 
-            -- Header
             local Header = New("Frame", {
                 BackgroundColor3 = "PanelColor",
                 BackgroundTransparency = "PanelTransparency",
-                Size = UDim2.new(1, 0, 0, 44),
+                Size = UDim2.new(1, 0, 0, 46),
                 ZIndex = 232,
                 Parent = Modal,
             })
             Create.Padding(Header, 0, 12, 0, 14)
 
-            local ModalTitle = New("TextLabel", {
+            New("TextLabel", {
                 Size = UDim2.new(1, -110, 1, 0),
                 Text = Obj.Text or tostring(Idx),
                 FontFace = "FontBold",
@@ -7855,11 +7673,10 @@ __MODULES["elements/Dropdown"] = function()
                 AutomaticSize = Enum.AutomaticSize.X,
                 Position = UDim2.new(1, -34, 0.5, 0),
                 Size = UDim2.fromOffset(0, 20),
-                BackgroundColor3 = "MainColor",
-                BackgroundTransparency = 0.2,
+                BackgroundColor3 = "AccentDim",
                 Text = "",
-                FontFace = "FontSemi",
-                TextColor3 = "MutedColor",
+                FontFace = "FontBold",
+                TextColor3 = "AccentColor",
                 TextSize = 10,
                 ZIndex = 233,
                 Parent = Header,
@@ -7867,7 +7684,7 @@ __MODULES["elements/Dropdown"] = function()
             Create.Corner(CountBadge, 5)
             Create.Padding(CountBadge, 0, 7, 0, 7)
 
-            local CloseBtn = Primitives.IconButton({
+            Primitives.IconButton({
                 Icon = "x",
                 Size = 24,
                 IconSize = 13,
@@ -7876,15 +7693,13 @@ __MODULES["elements/Dropdown"] = function()
                 Position = UDim2.new(1, 0, 0.5, 0),
                 ZIndex = 233,
                 Parent = Header,
-                Callback = function()
-                    Obj:CloseExtendModal()
-                end,
+                Callback = function() Obj:CloseExtendModal() end,
             })
 
-            -- Search + Actions Toolbar
+            -- Search & Action Toolbar
             local Bar = New("Frame", {
                 BackgroundTransparency = 1,
-                Position = UDim2.fromOffset(0, 46),
+                Position = UDim2.fromOffset(0, 48),
                 Size = UDim2.new(1, 0, 0, 40),
                 ZIndex = 232,
                 Parent = Modal,
@@ -7894,27 +7709,26 @@ __MODULES["elements/Dropdown"] = function()
 
             local SearchWrap = New("Frame", {
                 BackgroundColor3 = "PanelColor",
-                BackgroundTransparency = "PanelTransparency",
                 Size = UDim2.new(1, 0, 1, 0),
                 LayoutOrder = 0,
                 ZIndex = 233,
                 Parent = Bar,
             })
             New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = SearchWrap })
-            Create.Corner(SearchWrap, Primitives.Radius.Control)
+            Create.Corner(SearchWrap, 7)
             Create.Stroke(SearchWrap, "OutlineColor", 0.3, 1)
             Create.Padding(SearchWrap, 0, 8, 0, 8)
             Icons.Create("search", {
                 AnchorPoint = Vector2.new(0, 0.5),
                 Position = UDim2.new(0, 0, 0.5, 0),
-                Size = UDim2.fromOffset(13, 13),
+                Size = UDim2.fromOffset(12, 12),
                 ImageColor3 = "MutedColor",
                 ZIndex = 234,
                 Parent = SearchWrap,
             })
             local ModalSearch = New("TextBox", {
-                Position = UDim2.fromOffset(20, 0),
-                Size = UDim2.new(1, -20, 1, 0),
+                Position = UDim2.fromOffset(18, 0),
+                Size = UDim2.new(1, -18, 1, 0),
                 PlaceholderText = "Search values...",
                 FontFace = "FontRegular",
                 TextSize = 11,
@@ -7923,153 +7737,154 @@ __MODULES["elements/Dropdown"] = function()
                 Parent = SearchWrap,
             })
 
-            local function MakeActionBtn(Caption: string, Order: number, Accent: boolean, OnClick: () -> ())
-                local Btn = New("TextButton", {
+            local function MakeActionBtn(Cap: string, Order: number, OnClick: () -> ())
+                local B = New("TextButton", {
                     AutomaticSize = Enum.AutomaticSize.X,
-                    BackgroundColor3 = if Accent then "AccentColor" else "MainColor",
-                    BackgroundTransparency = if Accent then 0.12 else 0.1,
+                    BackgroundColor3 = "MainColor",
                     Size = UDim2.fromOffset(0, 26),
-                    Text = Caption,
+                    Text = Cap,
                     FontFace = "FontSemi",
-                    TextColor3 = if Accent then "WhiteColor" else "FontColor",
+                    TextColor3 = "FontColor",
                     TextSize = 11,
                     LayoutOrder = Order,
                     ZIndex = 233,
                     Parent = Bar,
                 })
-                Create.Corner(Btn, 6)
-                Create.Padding(Btn, 0, 10, 0, 10)
-                Btn.MouseButton1Click:Connect(OnClick)
-                return Btn
+                Create.Corner(B, 6)
+                Create.Padding(B, 0, 10, 0, 10)
+                B.MouseButton1Click:Connect(OnClick)
             end
 
-            local ListArea = New("ScrollingFrame", {
+            local GridScroll = New("ScrollingFrame", {
                 AutomaticCanvasSize = Enum.AutomaticSize.Y,
                 CanvasSize = UDim2.new(),
-                Position = UDim2.fromOffset(0, 88),
-                Size = UDim2.new(1, 0, 1, -132),
+                Position = UDim2.fromOffset(0, 90),
+                Size = UDim2.new(1, 0, 1, -134),
                 ScrollBarThickness = 0,
                 ZIndex = 232,
                 Parent = Modal,
             })
-            Create.Padding(ListArea, 4, 12, 8, 12)
-            Create.List(ListArea, Enum.FillDirection.Vertical, 4)
+            Create.Padding(GridScroll, 4, 12, 8, 12)
+            New("UIGridLayout", {
+                CellSize = UDim2.fromOffset(142, 46),
+                CellPadding = UDim2.fromOffset(8, 8),
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                Parent = GridScroll,
+            })
 
             local function RefreshModal()
-                for _, C in ListArea:GetChildren() do
+                for _, C in GridScroll:GetChildren() do
                     if C:IsA("GuiObject") then C:Destroy() end
                 end
-                local Q = string.lower(ModalSearch.Text or "")
+                local Q = string.lower(Util.Trim(ModalSearch.Text or ""))
                 local Total = 0
-                for _, Entry in Entries do
-                    if Entry.IsDivider then continue end
+                for i, Val in Obj.Values do
+                    if IsDivider(Val) then continue end
                     Total += 1
-                    if Q ~= "" and not string.find(string.lower(Entry.Formatted), Q, 1, true) then
-                        continue
-                    end
-                    local Selected = if Obj.Multi then (Obj.Value[Entry.Value] == true) else (Obj.Value == Entry.Value)
-                    local Row = New("TextButton", {
+                    local DisplayText = FormatItem(Val)
+                    if Q ~= "" and not string.find(string.lower(DisplayText), Q, 1, true) then continue end
+
+                    local IsDis = DisabledSet[Val] == true
+                    local Selected = if Obj.Multi then (Obj.Value[Val] == true) else (Obj.Value == Val)
+                    local IconName = ResolveIcon(Val)
+
+                    local Tile = New("TextButton", {
                         BackgroundColor3 = if Selected then "AccentDim" else "PanelColor",
-                        BackgroundTransparency = if Selected then 0.15 else 0.25,
-                        Size = UDim2.new(1, 0, 0, 30),
+                        BackgroundTransparency = if Selected then 0.1 else 0.15,
+                        LayoutOrder = i,
                         ZIndex = 233,
-                        Parent = ListArea,
+                        Parent = GridScroll,
                     })
-                    Create.Corner(Row, 7)
-                    Create.Stroke(Row, if Selected then "AccentColor" else "OutlineColor", if Selected then 0.45 else 0.45, 1)
-                    Create.Padding(Row, 0, 10, 0, 10)
+                    Create.Corner(Tile, 8)
+                    Create.Stroke(Tile, if Selected then "AccentColor" else "OutlineColor", if Selected then 0.25 else 0.35, 1)
+                    Create.Padding(Tile, 0, 8, 0, 10)
+                    Create.List(Tile, Enum.FillDirection.Horizontal, 7, { VerticalAlignment = Enum.VerticalAlignment.Center })
 
-                    New("TextLabel", {
-                        Size = UDim2.new(1, -24, 1, 0),
-                        Text = Entry.Formatted,
-                        FontFace = if Selected then "FontSemi" else "FontRegular",
-                        TextColor3 = if Selected then "FontColor" else "MutedColor",
-                        TextTransparency = if Entry.IsDisabled then 0.6 else 0,
-                        TextSize = 12,
-                        TextXAlignment = Enum.TextXAlignment.Left,
-                        ZIndex = 234,
-                        Parent = Row,
-                    })
-
-                    if Selected then
-                        Icons.Create("check", {
-                            AnchorPoint = Vector2.new(1, 0.5),
-                            Position = UDim2.new(1, 0, 0.5, 0),
-                            Size = UDim2.fromOffset(14, 14),
-                            ImageColor3 = "AccentColor",
+                    if IconName then
+                        Icons.Create(IconName, {
+                            Size = UDim2.fromOffset(15, 15),
+                            ImageColor3 = if Icons.IsImage(IconName) then Color3.new(1, 1, 1) elseif Selected then "AccentColor" else "MutedColor",
+                            LayoutOrder = 0,
                             ZIndex = 234,
-                            Parent = Row,
+                            Parent = Tile,
                         })
                     end
 
-                    Row.MouseButton1Click:Connect(function()
-                        if Entry.IsDisabled then return end
+                    local Lbl = New("TextLabel", {
+                        Size = UDim2.new(1, 0, 1, 0),
+                        Text = DisplayText,
+                        FontFace = if Selected then "FontSemi" else "FontRegular",
+                        TextColor3 = if Selected then "FontColor" else "MutedColor",
+                        TextTransparency = if IsDis then 0.6 else 0,
+                        TextSize = 11,
+                        TextTruncate = Enum.TextTruncate.AtEnd,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        LayoutOrder = 1,
+                        ZIndex = 234,
+                        Parent = Tile,
+                    })
+                    New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = Lbl })
+
+                    if Selected then
+                        Icons.Create("check", {
+                            Size = UDim2.fromOffset(12, 12),
+                            ImageColor3 = "AccentColor",
+                            LayoutOrder = 2,
+                            ZIndex = 234,
+                            Parent = Tile,
+                        })
+                    end
+
+                    Tile.MouseButton1Click:Connect(function()
+                        if IsDis then return end
                         if Obj.Multi then
-                            local Was = Obj.Value[Entry.Value] == true
+                            local Was = Obj.Value[Val] == true
                             if Was and not Obj.AllowNull and Obj:GetActiveValues(true) <= 1 then return end
-                            Obj.Value[Entry.Value] = if Was then nil else true
+                            Obj.Value[Val] = if Was then nil else true
                         else
-                            if Obj.Value == Entry.Value then
+                            if Obj.Value == Val then
                                 if not Obj.AllowNull then return end
                                 Obj.Value = nil
                             else
-                                Obj.Value = Entry.Value
+                                Obj.Value = Val
                             end
                         end
-                        Obj:Display()
-                        UpdatePool()
-                        FireChanged()
-                        RefreshModal()
+                        Obj:Display(); FireChanged(); RefreshModal()
                     end)
                 end
                 CountBadge.Text = tostring(Obj:GetActiveValues(true)) .. " / " .. tostring(Total)
             end
 
             if Obj.Multi then
-                MakeActionBtn("All", 1, false, function()
-                    for _, E in Entries do
-                        if not E.IsDivider and not E.IsDisabled then
-                            Obj.Value[E.Value] = true
-                        end
+                MakeActionBtn("All", 1, function()
+                    for _, V in Obj.Values do
+                        if not IsDivider(V) and not DisabledSet[V] then Obj.Value[V] = true end
                     end
-                    Obj:Display()
-                    UpdatePool()
-                    FireChanged()
-                    RefreshModal()
+                    Obj:Display(); FireChanged(); RefreshModal()
                 end)
-                MakeActionBtn("Invert", 2, false, function()
-                    for _, E in Entries do
-                        if not E.IsDivider and not E.IsDisabled then
-                            Obj.Value[E.Value] = if Obj.Value[E.Value] then nil else true
+                MakeActionBtn("Invert", 2, function()
+                    for _, V in Obj.Values do
+                        if not IsDivider(V) and not DisabledSet[V] then
+                            Obj.Value[V] = if Obj.Value[V] then nil else true
                         end
                     end
-                    Obj:Display()
-                    UpdatePool()
-                    FireChanged()
-                    RefreshModal()
+                    Obj:Display(); FireChanged(); RefreshModal()
                 end)
             end
-            MakeActionBtn("Clear", 3, false, function()
+            MakeActionBtn("Clear", 3, function()
                 if Obj.Multi then
                     table.clear(Obj.Value)
                     if not Obj.AllowNull then
-                        for _, E in Entries do
-                            if not E.IsDivider and not E.IsDisabled then
-                                Obj.Value[E.Value] = true
-                                break
-                            end
+                        for _, V in Obj.Values do
+                            if not IsDivider(V) and not DisabledSet[V] then Obj.Value[V] = true; break end
                         end
                     end
                 elseif Obj.AllowNull then
                     Obj.Value = nil
                 end
-                Obj:Display()
-                UpdatePool()
-                FireChanged()
-                RefreshModal()
+                Obj:Display(); FireChanged(); RefreshModal()
             end)
 
-            -- Footer
             local Footer = New("Frame", {
                 AnchorPoint = Vector2.new(0, 1),
                 BackgroundColor3 = "PanelColor",
@@ -8093,53 +7908,13 @@ __MODULES["elements/Dropdown"] = function()
                 Parent = Footer,
             })
             Create.Corner(DoneBtn, 7)
-            DoneBtn.MouseButton1Click:Connect(function()
-                Obj:CloseExtendModal()
-            end)
-
-            Backdrop.MouseButton1Click:Connect(function()
-                Obj:CloseExtendModal()
-            end)
+            DoneBtn.MouseButton1Click:Connect(function() Obj:CloseExtendModal() end)
+            Backdrop.MouseButton1Click:Connect(function() Obj:CloseExtendModal() end)
             ModalSearch:GetPropertyChangedSignal("Text"):Connect(RefreshModal)
 
-            local _ = ModalTitle
-            local _ = CloseBtn
             RefreshModal()
         end
         Obj.OpenModal = Obj.OpenExtendModal
-
-        function Obj:SetExpanded(State: boolean)
-            if State then
-                Obj:OpenExtendModal()
-            else
-                Obj:CloseExtendModal()
-            end
-        end
-
-        function Obj:ToggleExpanded()
-            Obj:SetExpanded(not Expanded)
-        end
-
-        function Obj:RefreshPool()
-            UpdatePool()
-        end
-
-        function Obj:BuildDropdownList()
-            StopDrag()
-            RecomputeEntries()
-            ListScroll.CanvasPosition = Vector2.zero
-            Obj:RecalculateListSize()
-            UpdatePool()
-        end
-
-        function Obj:UpdateColors()
-            PaintTrigger()
-            UpdatePool()
-        end
-
-        function Obj:OnChanged(Callback: (any) -> ())
-            Obj.Changed = Callback
-        end
 
         function Obj:SetValue(Value: any)
             if Obj.Multi then
@@ -8147,273 +7922,136 @@ __MODULES["elements/Dropdown"] = function()
                     Value = if Value == "" then {} else { [Value] = true }
                 end
                 local Next = {}
-                for Key, Active in (Value or {}) do
-                    if typeof(Active) ~= "boolean" then
-                        if ValueExists(Active) then
-                            Next[Active] = true
-                        end
-                    elseif Active and ValueExists(Key) then
-                        Next[Key] = true
+                for K, V in (Value or {}) do
+                    if typeof(V) == "boolean" then
+                        if V and ValueExists(K) then Next[K] = true end
+                    elseif ValueExists(V) then
+                        Next[V] = true
                     end
                 end
                 Obj.Value = Next
             else
                 if Value == nil then
                     Obj.Value = nil
+                elseif typeof(Value) == "number" and Obj.Values[Value] ~= nil and not IsDivider(Obj.Values[Value]) then
+                    Obj.Value = Obj.Values[Value]
                 elseif ValueExists(Value) then
                     Obj.Value = Value
                 end
             end
-
             Obj:Display()
-            UpdatePool()
+            if DropOpen then RebuildDropRows() end
             FireChanged()
         end
 
-        function Obj:SetValues(Values: { [any]: any })
-            Obj.Values = Values or {}
-            local Changed = false
-            if Obj.Multi then
-                for Val in Obj.Value do
-                    if not ValueExists(Val) then
-                        Obj.Value[Val] = nil
-                        Changed = true
-                    end
-                end
-            elseif Obj.Value ~= nil and not ValueExists(Obj.Value) then
-                Obj.Value = nil
-                Changed = true
-            end
-            Obj:BuildDropdownList()
+        function Obj:SetValues(NewValues: { any })
+            table.clear(ValueDisplayMap)
+            Obj.Values = NormalizeValues(NewValues)
             Obj:Display()
-            if Changed then
-                FireChanged()
-            end
+            if DropOpen then RebuildDropRows() end
         end
 
-        function Obj:AddValues(Values: any)
-            local IsDict = not Util.IsArray(Obj.Values)
-            if IsDict then
-                if typeof(Values) == "string" then
-                    Obj.Values[Values] = Values
-                elseif typeof(Values) == "table" then
-                    for K, V in Values do
-                        Obj.Values[if typeof(K) == "number" then V else K] = V
-                    end
-                end
-            else
-                if typeof(Values) == "table" then
-                    for _, V in Values do
-                        table.insert(Obj.Values, V)
-                    end
-                elseif Values ~= nil then
-                    table.insert(Obj.Values, Values)
-                end
-            end
-            Obj:BuildDropdownList()
+        function Obj:AddValues(MoreValues: { any })
+            local Norm = NormalizeValues(MoreValues)
+            for _, V in Norm do table.insert(Obj.Values, V) end
+            Obj:Display()
+            if DropOpen then RebuildDropRows() end
         end
 
         function Obj:SetDisabledValues(Values: { any })
-            Obj.DisabledValues = Values or {}
-            Obj:BuildDropdownList()
+            table.clear(DisabledSet)
+            for _, V in (Values or {}) do DisabledSet[V] = true end
+            if DropOpen then RebuildDropRows() end
         end
 
-        function Obj:AddDisabledValues(Values: any)
-            if typeof(Values) == "table" then
-                for _, V in Values do
-                    table.insert(Obj.DisabledValues, V)
-                end
-            elseif Values ~= nil then
-                table.insert(Obj.DisabledValues, Values)
-            end
-            Obj:BuildDropdownList()
-        end
-
-        function Obj:SetValueImages(Images: { [any]: any })
-            Obj.ValueImages = Images or {}
-            Obj:BuildDropdownList()
-            Obj:Display()
-        end
-
-        function Obj:AddValueImages(Images: { [any]: any })
-            for K, V in Images do
-                Obj.ValueImages[K] = V
-            end
-            Obj:BuildDropdownList()
-            Obj:Display()
-        end
-
+        function Obj:OnChanged(Callback: (any) -> ()) Obj.Changed = Callback end
         function Obj:SetDisabled(Disabled: boolean)
             Obj.Disabled = Disabled == true
             Trigger.Active = not Obj.Disabled
-            if Obj.Disabled then
-                MenuPopup:Close()
-            end
-            if Obj.TooltipTable then
-                Obj.TooltipTable.Disabled = Obj.Disabled
-            end
-            Addons.UpdateAll(Obj)
+            if Obj.Disabled then CloseDrop(); Obj:CloseExtendModal() end
             PaintTrigger()
-            if Library.UpdateDependencyBoxes then
-                Library:UpdateDependencyBoxes()
-            end
         end
-
         function Obj:SetVisible(Visible: boolean)
             Obj.Visible = Visible == true
             Holder.Visible = Obj.Visible
-            if Groupbox.Resize then
-                Groupbox:Resize()
-            end
+            if not Obj.Visible then CloseDrop() end
+            if Groupbox.Resize then Groupbox:Resize() end
         end
-
         function Obj:SetText(Text: string?)
-            Obj.Text = Text
-            local Show = typeof(Text) == "string" and Text ~= ""
-            Label.Text = Text or ""
-            Label.Visible = Show
-            Holder.Size = UDim2.new(1, 0, 0, if Show then 50 else 30)
-            if Groupbox.Resize then
-                Groupbox:Resize()
-            end
-        end
-
-        function Obj:SetDragSelect(Enabled: boolean)
-            Obj.DragSelect = Obj.Multi and not Library.IsMobile and Enabled == true
+            Obj.Text = Text or ""
+            Label.Text = Obj.Text
+            Label.Visible = Obj.Text ~= ""
+            if Groupbox.Resize then Groupbox:Resize() end
         end
 
         function Obj:Destroy()
-            if Obj.Destroyed then
-                return
-            end
+            if Obj.Destroyed then return end
             Obj.Destroyed = true
-            StopDrag()
+            CloseDrop()
+            Obj:CloseExtendModal()
             Addons.DestroyAll(Obj)
-            if Obj.TooltipTable then
-                Obj.TooltipTable:Destroy()
-            end
             Cleanup:Clean()
-            MenuPopup:Destroy()
             Holder:Destroy()
-
             local ElemIdx = table.find(Groupbox.Elements, Obj)
-            if ElemIdx then
-                table.remove(Groupbox.Elements, ElemIdx)
-            end
-            if Idx ~= nil then
-                Library.Options[Idx] = nil
-            end
-            if Groupbox.Resize then
-                Groupbox:Resize()
-            end
+            if ElemIdx then table.remove(Groupbox.Elements, ElemIdx) end
+            if Idx ~= nil then Library.Options[Idx] = nil end
+            if Groupbox.Resize then Groupbox:Resize() end
         end
 
-        -- Resolve default selection
+        -- Apply Default silently
         if Config.Default ~= nil then
-            local IsDict = not Util.IsArray(Obj.Values)
-            local function Pick(Candidate: any)
-                if IsDict then
-                    return if Obj.Values[Candidate] ~= nil then Candidate else nil
-                end
-                if typeof(Candidate) == "number" and Obj.Values[Candidate] ~= nil and not IsDivider(Obj.Values[Candidate]) then
-                    return Obj.Values[Candidate]
-                end
-                for _, V in Obj.Values do
-                    if V == Candidate then
-                        return V
+            if Obj.Multi then
+                if typeof(Config.Default) == "table" then
+                    for K, V in Config.Default do
+                        if typeof(V) == "boolean" then
+                            if V and ValueExists(K) then Obj.Value[K] = true end
+                        elseif ValueExists(V) then
+                            Obj.Value[V] = true
+                        end
                     end
-                end
-                return nil
-            end
-
-            if Obj.Multi and typeof(Config.Default) == "table" then
-                for _, C in Config.Default do
-                    local Resolved = Pick(C)
-                    if Resolved ~= nil then
-                        Obj.Value[Resolved] = true
-                    end
+                elseif ValueExists(Config.Default) then
+                    Obj.Value[Config.Default] = true
                 end
             else
-                local Resolved = Pick(Config.Default)
-                if Resolved ~= nil then
-                    if Obj.Multi then
-                        Obj.Value[Resolved] = true
-                    else
-                        Obj.Value = Resolved
-                    end
+                if typeof(Config.Default) == "number" and Obj.Values[Config.Default] ~= nil and not IsDivider(Obj.Values[Config.Default]) then
+                    Obj.Value = Obj.Values[Config.Default]
+                elseif ValueExists(Config.Default) then
+                    Obj.Value = Config.Default
                 end
             end
         end
-        Obj.Default = Config.Default
+
+        -- Player / Team live sync
+        if Obj.SpecialType == "Player" then
+            local function SyncPlayers() Obj:SetValues(Util.GetPlayers(Obj.ExcludeLocalPlayer)) end
+            Cleanup:Give(Services.Players.PlayerAdded:Connect(SyncPlayers))
+            Cleanup:Give(Services.Players.PlayerRemoving:Connect(function() task.defer(SyncPlayers) end))
+        elseif Obj.SpecialType == "Team" then
+            local function SyncTeams() Obj:SetValues(Util.GetTeams()) end
+            Cleanup:Give(Services.Teams.ChildAdded:Connect(SyncTeams))
+            Cleanup:Give(Services.Teams.ChildRemoved:Connect(function() task.defer(SyncTeams) end))
+        end
 
         Input.Track(Trigger, {
-            Hover = function(H)
-                Hovered = H
-                PaintTrigger()
-            end,
-            Click = function()
-                if Obj.Disabled then
-                    return
-                end
-                EnsurePool()
-                Obj:BuildDropdownList()
-                MenuPopup:Toggle()
-            end,
+            Hover = function(H) Hovered = H; PaintTrigger() end,
+            Click = function() OpenDrop() end,
         }, Cleanup)
 
-        Cleanup:Connect(ListScroll:GetPropertyChangedSignal("CanvasPosition"), UpdatePool)
-
-        if SearchBox then
-            Cleanup:Connect(SearchBox:GetPropertyChangedSignal("Text"), function()
-                Obj:BuildDropdownList()
-            end)
+        if Config.Tooltip or Config.DisabledTooltip then
+            Cleanup:Give(Tooltip.Attach(Trigger, Config.Tooltip, Config.DisabledTooltip, function() return Obj.Disabled end))
         end
+        Cleanup:Give(Theme.OnUpdate(function() Obj:Display(); PaintTrigger() end))
 
-        Cleanup:Give(Theme.OnUpdate(function()
-            Obj:UpdateColors()
-        end))
-
-        if typeof(Obj.Tooltip) == "string" or typeof(Obj.DisabledTooltip) == "string" then
-            Obj.TooltipTable = Tooltip.Attach(Trigger, Obj.Tooltip, Obj.DisabledTooltip)
-            Obj.TooltipTable.Disabled = Obj.Disabled
-        end
-
-        Obj.AddSettings = Addons.Methods.AddSettings
-        table.insert(Groupbox.Elements, Obj)
-        if Idx ~= nil then
-            Library.Options[Idx] = Obj
-        end
-
+        setmetatable(Obj, Addons.Meta)
         Obj:Display()
-        Obj:BuildDropdownList()
         PaintTrigger()
-        if Groupbox.Resize then
-            Groupbox:Resize()
-        end
+
+        if Idx ~= nil then Library.Options[Idx] = Obj end
+        table.insert(Groupbox.Elements, Obj)
+        if Groupbox.Resize then Groupbox:Resize() end
 
         return Obj
     end
-
-    -- Live Player / Team auto-refresh
-    local function RefreshSpecial(Kind: string)
-        if Library.Unloaded then
-            return
-        end
-        for _, Opt in Library.Options do
-            if Opt.Type == "Dropdown" and Opt.SpecialType == Kind and not Opt.Destroyed then
-                if Kind == "Player" then
-                    Opt:SetValues(Util.GetPlayers(Opt.ExcludeLocalPlayer))
-                else
-                    Opt:SetValues(Util.GetTeams())
-                end
-            end
-        end
-    end
-
-    table.insert(Library.Signals, Services.Players.PlayerAdded:Connect(function() RefreshSpecial("Player") end))
-    table.insert(Library.Signals, Services.Players.PlayerRemoving:Connect(function() RefreshSpecial("Player") end))
-    table.insert(Library.Signals, Services.Teams.ChildAdded:Connect(function() RefreshSpecial("Team") end))
-    table.insert(Library.Signals, Services.Teams.ChildRemoved:Connect(function() RefreshSpecial("Team") end))
 
     return Dropdown
 end
@@ -11745,6 +11383,7 @@ __MODULES["window/Drag"] = function()
     local Services = __require("core/Services")
     local Create = __require("render/Create")
     local Screen = __require("render/Screen")
+    local Theme = __require("theme/Theme")
     local Input = __require("core/Input")
     local Util = __require("core/Util")
     local Groupbox = __require("containers/Groupbox")
@@ -11789,9 +11428,12 @@ __MODULES["window/Drag"] = function()
         SnapConfig: { Enabled: boolean?, Distance: number?, Margin: number?, AvoidCoreGui: boolean? }?
     )
         local Dragging = false
+        local ActiveInput: InputObject? = nil
         local StartMouse = Vector2.zero
         local StartPos = UDim2.new()
+        local TargetPos = UDim2.new()
         local EndConn: RBXScriptConnection?
+        local SmoothConn: RBXScriptConnection?
 
         local GuideX: Frame?
         local GuideY: Frame?
@@ -11901,6 +11543,21 @@ __MODULES["window/Drag"] = function()
             end
         end
 
+        local function StopDrag()
+            if not Dragging then return end
+            Dragging = false
+            ActiveInput = nil
+            HideGuides()
+            if EndConn then
+                EndConn:Disconnect()
+                EndConn = nil
+            end
+            if SmoothConn then
+                SmoothConn:Disconnect()
+                SmoothConn = nil
+            end
+        end
+
         local BeganConn = Handle.InputBegan:Connect(function(InputObj: InputObject)
             if not Input.IsClick(InputObj) then
                 return
@@ -11909,22 +11566,37 @@ __MODULES["window/Drag"] = function()
                 return
             end
             Dragging = true
+            ActiveInput = InputObj
             StartMouse = Vector2.new(InputObj.Position.X, InputObj.Position.Y)
             StartPos = Target.Position
+            TargetPos = Target.Position
 
-            if EndConn then
-                EndConn:Disconnect()
-            end
+            if EndConn then EndConn:Disconnect() end
             EndConn = InputObj.Changed:Connect(function()
-                if InputObj.UserInputState == Enum.UserInputState.End then
-                    Dragging = false
-                    HideGuides()
-                    if EndConn then
-                        EndConn:Disconnect()
-                        EndConn = nil
-                    end
+                if InputObj.UserInputState == Enum.UserInputState.End or InputObj.UserInputState == Enum.UserInputState.Cancel then
+                    StopDrag()
                 end
             end)
+
+            if SmoothConn then SmoothConn:Disconnect() end
+            SmoothConn = Services.RunService.RenderStepped:Connect(function(Dt)
+                if not Dragging or not Target.Parent then
+                    StopDrag()
+                    return
+                end
+                local Cur = Target.Position
+                local Alpha = math.clamp(1 - math.exp(-28 * Dt), 0.18, 1)
+                local LerpX = Cur.X.Offset + (TargetPos.X.Offset - Cur.X.Offset) * Alpha
+                local LerpY = Cur.Y.Offset + (TargetPos.Y.Offset - Cur.Y.Offset) * Alpha
+                Target.Position = UDim2.new(TargetPos.X.Scale, LerpX, TargetPos.Y.Scale, LerpY)
+            end)
+        end)
+
+        local GlobalEndConn = UserInputService.InputEnded:Connect(function(InputObj: InputObject)
+            if not Dragging then return end
+            if InputObj == ActiveInput or InputObj.UserInputType == Enum.UserInputType.MouseButton1 or InputObj.UserInputType == Enum.UserInputType.Touch then
+                StopDrag()
+            end
         end)
 
         local ChangedConn = UserInputService.InputChanged:Connect(function(InputObj: InputObject)
@@ -11932,17 +11604,26 @@ __MODULES["window/Drag"] = function()
                 return
             end
             if (not IgnoreToggled and not Library.Toggled) or (IsMainWindow and Library.CantDragForced) or not Target.Parent then
-                Dragging = false
-                HideGuides()
+                StopDrag()
                 return
             end
 
+            local VP = ViewportSize()
+            local ElemSize = Target.AbsoluteSize
             local Delta = Vector2.new(InputObj.Position.X, InputObj.Position.Y) - StartMouse
             local NewX = StartPos.X.Offset + Delta.X
             local NewY = StartPos.Y.Offset + Delta.Y
 
+            -- Clamp within viewport so window/HUD can never get lost off-screen
+            local MinVisible = 64
+            local AbsXRaw = StartPos.X.Scale * VP.X + NewX
+            local AbsYRaw = StartPos.Y.Scale * VP.Y + NewY
+            local ClampedAbsX = math.clamp(AbsXRaw, -ElemSize.X + MinVisible, VP.X - MinVisible)
+            local ClampedAbsY = math.clamp(AbsYRaw, 4, VP.Y - 40)
+            NewX = ClampedAbsX - StartPos.X.Scale * VP.X
+            NewY = ClampedAbsY - StartPos.Y.Scale * VP.Y
+
             if SnapConfig and SnapConfig.Enabled then
-                local VP = ViewportSize()
                 local TopInset, BotInset = Vector2.zero, Vector2.zero
                 if SnapConfig.AvoidCoreGui ~= false then
                     local Ok, TL, BR = pcall(Services.GuiService.GetGuiInset, Services.GuiService)
@@ -11952,7 +11633,6 @@ __MODULES["window/Drag"] = function()
                 end
                 local Dist = SnapConfig.Distance or 24
                 local Margin = SnapConfig.Margin or 10
-                local ElemSize = Target.AbsoluteSize
                 local AbsX = StartPos.X.Scale * VP.X + NewX
                 local AbsY = StartPos.Y.Scale * VP.Y + NewY
 
@@ -11977,27 +11657,27 @@ __MODULES["window/Drag"] = function()
                 end
             end
 
-            Target.Position = UDim2.new(StartPos.X.Scale, NewX, StartPos.Y.Scale, NewY)
+            TargetPos = UDim2.new(StartPos.X.Scale, NewX, StartPos.Y.Scale, NewY)
 
-            -- Descartes Coordinate Guides & live (X, Y) readout
+            -- Descartes Coordinate Guides & live theme-accented (X, Y) readout
             if Library.ShowDragGuides ~= false then
                 EnsureGuides()
-                local VP = ViewportSize()
-                local AbsPos = Target.AbsolutePosition
-                local AbsSz = Target.AbsoluteSize
-                local CenterX = AbsPos.X + AbsSz.X * 0.5
-                local CenterY = AbsPos.Y + AbsSz.Y * 0.5
+                local AbsPos = Vector2.new(StartPos.X.Scale * VP.X + NewX, StartPos.Y.Scale * VP.Y + NewY)
+                local CenterX = AbsPos.X + ElemSize.X * 0.5
+                local CenterY = AbsPos.Y + ElemSize.Y * 0.5
                 local HalfW, HalfH = VP.X * 0.5, VP.Y * 0.5
                 local AlignedX = math.abs(CenterX - HalfW) <= 8
                 local AlignedY = math.abs(CenterY - HalfH) <= 8
 
                 if CenterAxisX then
                     CenterAxisX.Visible = true
-                    CenterAxisX.BackgroundTransparency = if AlignedX then 0.1 else 0.65
+                    CenterAxisX.BackgroundColor3 = if AlignedX then Theme.Get("AccentColor") else Theme.Get("OutlineColor")
+                    CenterAxisX.BackgroundTransparency = if AlignedX then 0.15 else 0.7
                 end
                 if CenterAxisY then
                     CenterAxisY.Visible = true
-                    CenterAxisY.BackgroundTransparency = if AlignedY then 0.1 else 0.65
+                    CenterAxisY.BackgroundColor3 = if AlignedY then Theme.Get("AccentColor") else Theme.Get("OutlineColor")
+                    CenterAxisY.BackgroundTransparency = if AlignedY then 0.15 else 0.7
                 end
                 if AxisX then
                     AxisX.Position = UDim2.fromOffset(CenterX, 0)
@@ -12008,16 +11688,19 @@ __MODULES["window/Drag"] = function()
                     AxisY.Visible = true
                 end
                 if CoordBadge then
+                    local AccentHex = "#" .. (Theme.Get("AccentColor") :: Color3):ToHex()
                     local RelX = math.floor(CenterX - HalfW + 0.5)
                     local RelY = math.floor(HalfH - CenterY + 0.5)
                     CoordBadge.Text = string.format(
-                        'X: <font color="#F24A5C">%d</font>  Y: <font color="#F24A5C">%d</font>  <font color="#767886">(%d, %d)</font>',
+                        'X: <font color="%s">%d</font>  Y: <font color="%s">%d</font>  <font color="#7E8398">(%d, %d)</font>',
+                        AccentHex,
                         math.floor(AbsPos.X + 0.5),
+                        AccentHex,
                         math.floor(AbsPos.Y + 0.5),
                         RelX,
                         RelY
                     )
-                    CoordBadge.Position = UDim2.fromOffset(math.clamp(AbsPos.X + 8, 8, VP.X - 180), math.max(8, AbsPos.Y - 28))
+                    CoordBadge.Position = UDim2.fromOffset(math.clamp(AbsPos.X + 8, 8, VP.X - 190), math.max(8, AbsPos.Y - 28))
                     CoordBadge.Visible = true
                 end
             end
@@ -12025,11 +11708,13 @@ __MODULES["window/Drag"] = function()
 
         table.insert(Library.Signals, BeganConn)
         table.insert(Library.Signals, ChangedConn)
+        table.insert(Library.Signals, GlobalEndConn)
 
         Target.Destroying:Once(function()
+            StopDrag()
             BeganConn:Disconnect()
             ChangedConn:Disconnect()
-            if EndConn then EndConn:Disconnect() end
+            GlobalEndConn:Disconnect()
             if GuideX then GuideX:Destroy() end
             if GuideY then GuideY:Destroy() end
             if AxisX then AxisX:Destroy() end
@@ -12230,7 +11915,7 @@ __MODULES["window/Tab"] = function()
         local PageGrad: UIGradient?
 
         if IsSub then
-            -- Horizontal Page / Category Card inside ParentTab's Page Strip
+            -- Horizontal Page / Category Card inside ParentTab's Page Strip (with sibling depth shadow + bevel)
             local CardSlot = New("Frame", {
                 Name = "PageSlot_" .. tostring(Config.Name),
                 AutomaticSize = Enum.AutomaticSize.X,
@@ -12240,26 +11925,28 @@ __MODULES["window/Tab"] = function()
                 ZIndex = 6,
                 Parent = ParentTab._PageStripList,
             })
+            Primitives.Shadow(CardSlot, 18, 0.58)
 
             NavBtn = New("TextButton", {
                 Name = "PageCard_" .. tostring(Config.Name),
                 AutomaticSize = Enum.AutomaticSize.X,
                 BackgroundColor3 = "PanelColor",
                 BackgroundTransparency = "PanelTransparency",
-                Size = UDim2.fromOffset(0, 40),
-                Position = UDim2.fromOffset(0, 2),
+                Size = UDim2.fromOffset(0, 38),
+                Position = UDim2.fromOffset(0, 3),
                 ClipsDescendants = true,
                 ZIndex = 7,
                 Parent = CardSlot,
             })
             Create.Corner(NavBtn, 9)
             Create.Padding(NavBtn, 0, 14, 0, 12)
+            Primitives.Bevel(NavBtn, 0.88)
 
             PageGrad = New("UIGradient", {
                 Rotation = 0,
                 Color = ColorSequence.new({
                     ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-                    ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
+                    ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 208, 248)),
                 }),
                 Enabled = false,
                 Parent = NavBtn,
@@ -12518,6 +12205,7 @@ __MODULES["window/Tab"] = function()
             local Active = IsActive()
             if IsSub then
                 Animator.Tween(NavBtn, {
+                    Position = UDim2.fromOffset(0, if Active or Hovered then 1 else 3),
                     BackgroundColor3 = if Active then Theme.Get("AccentDim") else Theme.Get("PanelColor"),
                     BackgroundTransparency = if Active then 0.08 elseif Hovered then 0.04 else Theme.Get("PanelTransparency"),
                 }, "Fast")
@@ -13081,6 +12769,7 @@ __MODULES["window/Window"] = function()
         local ShellCorner = Create.Corner(Shell, Config.CornerRadius or 12)
         table.insert(Library._Corners, { Corner = ShellCorner, Scale = 1 })
         Create.Stroke(Shell, "OutlineColor", 0.18, 1)
+        Primitives.Bevel(Shell, 0.86)
         Theme.RegisterUIBlur(Shell)
 
         -- Subtle cosmic depth gradient
@@ -15019,22 +14708,26 @@ end
 __MODULES["features/PlutoLoading"] = function()
     --[[
         features/PlutoLoading
-        Top-Slide Frosted Loading Card (Library:CreateLoading):
-          - Slides down from the top of the screen with native UIBlur strictly on the
-            card backdrop while keeping Logo / Icon crisp and unblurred.
-          - Steps through progress labels with an animated accent bar, then slides out
-            and calls OnComplete.
+        Redesigned Top-Slide Frosted Loading Card (Library:CreateLoading):
+          - Floating frosted glass hero pill sliding smoothly from top-center
+          - Native UIBlur strictly on the card backdrop (Logo / Icon stays razor-sharp)
+          - Animated orbital spinning accent ring around the Logo emblem
+          - Live step label + percentage readout (0% -> 100%) + gradient progress bar
+          - Dual-layer depth shadow + top specular bevel + clean slide-out reveal
     ]]
 
     local Library = __require("core/Context")
+    local Services = __require("core/Services")
     local Create = __require("render/Create")
     local Icons = __require("render/Icons")
     local Primitives = __require("render/Primitives")
     local Screen = __require("render/Screen")
+    local Theme = __require("theme/Theme")
     local Animator = __require("anim/Animator")
     local Util = __require("core/Util")
 
     local New = Create.New
+    local RunService = Services.RunService
 
     local PlutoLoading = {}
 
@@ -15053,67 +14746,98 @@ __MODULES["features/PlutoLoading"] = function()
         Screen.Init()
         local Cfg = Config or {}
 
-        local Card = New("Frame", {
-            Name = "PlutoTopLoadingCard",
+        local Wrapper = New("Frame", {
+            Name = "PlutoLoadingWrapper",
             AnchorPoint = Vector2.new(0.5, 0),
-            BackgroundColor3 = "PanelColor",
-            BackgroundTransparency = if Cfg.Blur ~= false then 0.22 else 0.04,
-            Position = UDim2.new(0.5, 0, 0, -110),
-            Size = UDim2.fromOffset(340, 88),
-            ClipsDescendants = true,
+            BackgroundTransparency = 1,
+            Position = UDim2.new(0.5, 0, 0, -124),
+            Size = UDim2.fromOffset(368, 96),
             ZIndex = 250,
             Parent = Library.Layers.Dialogs,
         })
-        Screen.AddScale(Card)
-        Create.Corner(Card, 12)
-        Create.Stroke(Card, "OutlineColor", 0.15, 1)
-        Primitives.Shadow(Card, 40, 0.4)
+        Screen.AddScale(Wrapper)
+        Primitives.Shadow(Wrapper, 46, 0.36)
 
-        -- Apply native UIBlur strictly to the card backdrop
+        -- Backdrop glass layer (UIBlur lives strictly here so foreground Logo & text stay crystal sharp)
+        local Backdrop = New("Frame", {
+            Name = "GlassBackdrop",
+            BackgroundColor3 = "PanelColor",
+            BackgroundTransparency = if Cfg.Blur ~= false then 0.24 else 0.04,
+            Size = UDim2.fromScale(1, 1),
+            ClipsDescendants = true,
+            ZIndex = 251,
+            Parent = Wrapper,
+        })
+        Create.Corner(Backdrop, 14)
+        Create.Stroke(Backdrop, "OutlineColor", 0.14, 1)
+        Primitives.Bevel(Backdrop, 0.86)
         if Cfg.Blur ~= false then
-            Create.Blur(Card, {
+            Create.Blur(Backdrop, {
                 Enabled = true,
                 Strength = Cfg.BlurStrength or "High",
                 Transparency = 0,
             })
         end
 
-        local Inner = New("Frame", {
+        -- Subtle top accent glow bar
+        local TopGlow = New("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0),
+            Position = UDim2.new(0.5, 0, 0, 0),
+            Size = UDim2.new(0.38, 0, 0, 2),
+            BackgroundColor3 = "AccentColor",
+            ZIndex = 254,
+            Parent = Backdrop,
+        })
+        Create.Corner(TopGlow, "full")
+
+        -- Unblurred Foreground Content
+        local Content = New("Frame", {
+            Name = "Content",
             BackgroundTransparency = 1,
             Size = UDim2.fromScale(1, 1),
-            ZIndex = 252,
-            Parent = Card,
+            ZIndex = 255,
+            Parent = Wrapper,
         })
-        Create.Padding(Inner, 14, 16, 14, 16)
+        Create.Padding(Content, 14, 18, 14, 16)
 
-        local Row = New("Frame", {
+        local TopRow = New("Frame", {
             BackgroundTransparency = 1,
-            Size = UDim2.new(1, 0, 0, 42),
-            ZIndex = 253,
-            Parent = Inner,
+            Size = UDim2.new(1, 0, 0, 44),
+            ZIndex = 256,
+            Parent = Content,
         })
-        Create.List(Row, Enum.FillDirection.Horizontal, 12, { VerticalAlignment = Enum.VerticalAlignment.Center })
+        Create.List(TopRow, Enum.FillDirection.Horizontal, 13, { VerticalAlignment = Enum.VerticalAlignment.Center })
 
         local LogoSource = (if typeof(Cfg.Logo) == "string" and Cfg.Logo ~= "" then Cfg.Logo
             elseif typeof(Cfg.Image) == "string" and Cfg.Image ~= "" then Cfg.Image
             elseif typeof(Cfg.Icon) == "string" and Cfg.Icon ~= "" then Cfg.Icon
             else "orbit")
 
-        local LogoFrame = New("Frame", {
+        -- Emblem with animated spinning orbital accent ring
+        local EmblemWrap = New("Frame", {
             BackgroundColor3 = "AccentDim",
-            Size = UDim2.fromOffset(38, 38),
-            ZIndex = 254,
-            Parent = Row,
+            Size = UDim2.fromOffset(42, 42),
+            ZIndex = 257,
+            Parent = TopRow,
         })
-        Create.Corner(LogoFrame, 10)
-        Create.Stroke(LogoFrame, "AccentColor", 0.45, 1)
+        Create.Corner(EmblemWrap, 11)
+        local RingStroke = Create.Stroke(EmblemWrap, "AccentColor", 0.18, 1.6)
+        local RingGrad = New("UIGradient", {
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0),
+                NumberSequenceKeypoint.new(0.45, 0.78),
+                NumberSequenceKeypoint.new(1, 0.95),
+            }),
+            Parent = RingStroke,
+        })
+
         Icons.Create(LogoSource, {
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
             Size = UDim2.fromOffset(22, 22),
             ImageColor3 = if Icons.IsImage(LogoSource) then Color3.new(1, 1, 1) else "AccentColor",
-            ZIndex = 255,
-            Parent = LogoFrame,
+            ZIndex = 258,
+            Parent = EmblemWrap,
         })
 
         local TextCol = New("Frame", {
@@ -15121,65 +14845,96 @@ __MODULES["features/PlutoLoading"] = function()
             BackgroundTransparency = 1,
             Size = UDim2.fromScale(1, 0),
             LayoutOrder = 1,
-            ZIndex = 254,
-            Parent = Row,
+            ZIndex = 257,
+            Parent = TopRow,
         })
         New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = TextCol })
         Create.List(TextCol, Enum.FillDirection.Vertical, 2)
 
+        local TitleRow = New("Frame", {
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, 18),
+            ZIndex = 257,
+            Parent = TextCol,
+        })
         New("TextLabel", {
-            AutomaticSize = Enum.AutomaticSize.Y,
-            Size = UDim2.fromScale(1, 0),
+            Size = UDim2.new(1, -48, 1, 0),
             Text = Cfg.Title or "Pluto",
             FontFace = "FontBold",
             TextColor3 = "FontColor",
             TextSize = 14,
             TextXAlignment = Enum.TextXAlignment.Left,
-            ZIndex = 255,
-            Parent = TextCol,
+            ZIndex = 258,
+            Parent = TitleRow,
+        })
+        local PctLbl = New("TextLabel", {
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.fromScale(1, 0),
+            Size = UDim2.new(0, 48, 1, 0),
+            Text = "0%",
+            FontFace = "FontBold",
+            TextColor3 = "AccentColor",
+            TextSize = 12,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            ZIndex = 258,
+            Parent = TitleRow,
         })
 
         local SubLbl = New("TextLabel", {
             AutomaticSize = Enum.AutomaticSize.Y,
             Size = UDim2.fromScale(1, 0),
-            Text = Cfg.Subtitle or "Initializing...",
+            Text = Cfg.Subtitle or "Initializing Pluto Library...",
             FontFace = "FontRegular",
             TextColor3 = "MutedColor",
             TextSize = 11,
+            TextTruncate = Enum.TextTruncate.AtEnd,
             TextXAlignment = Enum.TextXAlignment.Left,
             LayoutOrder = 1,
-            ZIndex = 255,
+            ZIndex = 258,
             Parent = TextCol,
         })
 
-        -- Progress Bar
+        -- Gradient Progress Bar
         local Track = New("Frame", {
             AnchorPoint = Vector2.new(0, 1),
             Position = UDim2.fromScale(0, 1),
             BackgroundColor3 = "MainColor",
-            Size = UDim2.new(1, 0, 0, 4),
-            ZIndex = 254,
-            Parent = Inner,
+            Size = UDim2.new(1, 0, 0, 5),
+            ClipsDescendants = true,
+            ZIndex = 257,
+            Parent = Content,
         })
         Create.Corner(Track, "full")
 
         local Fill = New("Frame", {
             BackgroundColor3 = "AccentColor",
             Size = UDim2.fromScale(0, 1),
-            ZIndex = 255,
+            ZIndex = 258,
             Parent = Track,
         })
         Create.Corner(Fill, "full")
+        New("UIGradient", {
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Theme.Get("AccentDark")),
+                ColorSequenceKeypoint.new(1, Theme.Get("AccentColor")),
+            }),
+            Parent = Fill,
+        })
 
-        local Handle = { Frame = Card, Destroyed = false }
+        local SpinConn = RunService.RenderStepped:Connect(function(Dt)
+            RingGrad.Rotation = (RingGrad.Rotation + Dt * 240) % 360
+        end)
+
+        local Handle = { Frame = Wrapper, Destroyed = false }
         function Handle:Destroy()
             if Handle.Destroyed then return end
             Handle.Destroyed = true
-            if Card and Card.Parent then Card:Destroy() end
+            if SpinConn then SpinConn:Disconnect() end
+            if Wrapper and Wrapper.Parent then Wrapper:Destroy() end
         end
 
-        -- Slide in from top
-        Animator.Tween(Card, { Position = UDim2.new(0.5, 0, 0, 24) }, "Spring")
+        -- Smooth Spring slide-in from top
+        Animator.Tween(Wrapper, { Position = UDim2.new(0.5, 0, 0, 26) }, "Spring")
 
         local Duration = math.max(0.4, tonumber(Cfg.Duration) or 1.6)
         local Steps = if typeof(Cfg.Steps) == "table" and #Cfg.Steps > 0 then Cfg.Steps else { Cfg.Subtitle or "Loading...", "Ready!" }
@@ -15188,12 +14943,15 @@ __MODULES["features/PlutoLoading"] = function()
             local PerStep = Duration / #Steps
             for i, StepText in Steps do
                 if Handle.Destroyed or Library.Unloaded then return end
+                local Ratio = i / #Steps
                 SubLbl.Text = tostring(StepText)
-                Animator.Tween(Fill, { Size = UDim2.fromScale(i / #Steps, 1) }, "Fast")
+                PctLbl.Text = tostring(math.floor(Ratio * 100 + 0.5)) .. "%"
+                Animator.Tween(Fill, { Size = UDim2.fromScale(Ratio, 1) }, "Normal")
                 task.wait(PerStep)
             end
             if Handle.Destroyed or Library.Unloaded then return end
-            local OutTween = Animator.Tween(Card, { Position = UDim2.new(0.5, 0, 0, -110) }, "Fast")
+            task.wait(0.12)
+            local OutTween = Animator.Tween(Wrapper, { Position = UDim2.new(0.5, 0, 0, -124) }, "Fast")
             if OutTween then OutTween.Completed:Wait() end
             Handle:Destroy()
             if Cfg.OnComplete then

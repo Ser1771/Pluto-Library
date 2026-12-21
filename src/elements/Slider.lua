@@ -112,7 +112,7 @@ function Slider.Create(Groupbox: any, Idx: any, Info: { [string]: any }?)
         ZIndex = Hitbox.ZIndex + 1,
         Parent = Hitbox,
     })
-    Create.Corner(Track, Primitives.Radius.Small)
+    Create.Corner(Track, "full")
 
     local Fill = New("Frame", {
         BackgroundColor3 = Color3.new(1, 1, 1),
@@ -120,24 +120,25 @@ function Slider.Create(Groupbox: any, Idx: any, Info: { [string]: any }?)
         ZIndex = Track.ZIndex + 1,
         Parent = Track,
     })
-    Create.Corner(Fill, Primitives.Radius.Small)
+    Create.Corner(Fill, "full")
     local FillGrad = New("UIGradient", {
-        Color = ColorSequence.new(Theme.Get("AccentColor"), Theme.Get("AccentDark")),
+        Color = ColorSequence.new(Theme.Get("AccentDark"), Theme.Get("AccentColor")),
         Parent = Fill,
     })
 
     local Thumb: Frame?
     if not Compact then
-        -- Zen signature crisp vertical white pill thumb (5x18)
+        -- Pluto signature circular white dot thumb with accent ring
         Thumb = New("Frame", {
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0, 0.5),
-            Size = UDim2.fromOffset(5, 17),
+            Size = UDim2.fromOffset(14, 14),
             BackgroundColor3 = "WhiteColor",
             ZIndex = Track.ZIndex + 2,
             Parent = Track,
         })
         Create.Corner(Thumb :: Frame, "full")
+        Create.Stroke(Thumb :: Frame, "AccentColor", 0.25, 1.5)
     else
         ValueLabel = New("TextLabel", {
             Size = UDim2.fromScale(1, 1),

@@ -88,7 +88,7 @@ function TabModule.Create(Window: any, ParentTab: any?, Mode: "Standard" | "Key"
     local PageGrad: UIGradient?
 
     if IsSub then
-        -- Horizontal Page / Category Card inside ParentTab's Page Strip
+        -- Horizontal Page / Category Card inside ParentTab's Page Strip (with sibling depth shadow + bevel)
         local CardSlot = New("Frame", {
             Name = "PageSlot_" .. tostring(Config.Name),
             AutomaticSize = Enum.AutomaticSize.X,
@@ -98,26 +98,28 @@ function TabModule.Create(Window: any, ParentTab: any?, Mode: "Standard" | "Key"
             ZIndex = 6,
             Parent = ParentTab._PageStripList,
         })
+        Primitives.Shadow(CardSlot, 18, 0.58)
 
         NavBtn = New("TextButton", {
             Name = "PageCard_" .. tostring(Config.Name),
             AutomaticSize = Enum.AutomaticSize.X,
             BackgroundColor3 = "PanelColor",
             BackgroundTransparency = "PanelTransparency",
-            Size = UDim2.fromOffset(0, 40),
-            Position = UDim2.fromOffset(0, 2),
+            Size = UDim2.fromOffset(0, 38),
+            Position = UDim2.fromOffset(0, 3),
             ClipsDescendants = true,
             ZIndex = 7,
             Parent = CardSlot,
         })
         Create.Corner(NavBtn, 9)
         Create.Padding(NavBtn, 0, 14, 0, 12)
+        Primitives.Bevel(NavBtn, 0.88)
 
         PageGrad = New("UIGradient", {
             Rotation = 0,
             Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-                ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 208, 248)),
             }),
             Enabled = false,
             Parent = NavBtn,
@@ -376,6 +378,7 @@ function TabModule.Create(Window: any, ParentTab: any?, Mode: "Standard" | "Key"
         local Active = IsActive()
         if IsSub then
             Animator.Tween(NavBtn, {
+                Position = UDim2.fromOffset(0, if Active or Hovered then 1 else 3),
                 BackgroundColor3 = if Active then Theme.Get("AccentDim") else Theme.Get("PanelColor"),
                 BackgroundTransparency = if Active then 0.08 elseif Hovered then 0.04 else Theme.Get("PanelTransparency"),
             }, "Fast")

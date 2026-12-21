@@ -38,6 +38,30 @@ function Primitives.Sheen(_Parent: GuiObject, _Amount: number?): UIGradient?
     return nil
 end
 
+function Primitives.Bevel(Parent: GuiObject, Transparency: number?): Frame
+    local Line = New("Frame", {
+        Name = "TopBevel",
+        AnchorPoint = Vector2.new(0.5, 0),
+        Position = UDim2.new(0.5, 0, 0, 0),
+        Size = UDim2.new(0.92, 0, 0, 1),
+        BackgroundColor3 = "WhiteColor",
+        BackgroundTransparency = Transparency or 0.9,
+        BorderSizePixel = 0,
+        ZIndex = (Parent.ZIndex or 1) + 2,
+        Parent = Parent,
+    })
+    New("UIGradient", {
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(0.25, 0),
+            NumberSequenceKeypoint.new(0.75, 0),
+            NumberSequenceKeypoint.new(1, 1),
+        }),
+        Parent = Line,
+    })
+    return Line
+end
+
 function Primitives.Glass(Properties: { [any]: any }, Radius: number?): Frame
     local Props = Properties
     if Props.BackgroundColor3 == nil then Props.BackgroundColor3 = "PanelColor" end
@@ -47,28 +71,48 @@ function Primitives.Glass(Properties: { [any]: any }, Radius: number?): Frame
     local Frame = New(ClassName, Props)
     Create.Corner(Frame, Radius or Primitives.Radius.Card)
     Primitives.Rim(Frame)
+    Primitives.Bevel(Frame, 0.92)
     return Frame
 end
 
+-- Dual-layer depth shadow: wide ambient diffusion + tight grounding contact shadow
 function Primitives.Shadow(Parent: GuiObject, Spread: number?, Transparency: number?): ImageLabel
-    local Size = Spread or 46
-    local Img = New("ImageLabel", {
-        Name = "Shadow",
+    local Size = Spread or 48
+    local BaseT = Transparency or 0.42
+    Library._Shadows = Library._Shadows or {}
+
+    local Ambient = New("ImageLabel", {
+        Name = "AmbientShadow",
         AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.5, 0, 0.5, 4),
-        Size = UDim2.new(1, Size, 1, Size),
+        Position = UDim2.new(0.5, 0, 0.5, 6),
+        Size = UDim2.new(1, Size + 18, 1, Size + 18),
         Image = "rbxassetid://6015897843",
         ImageColor3 = Color3.new(0, 0, 0),
-        ImageTransparency = Transparency or 0.42,
+        ImageTransparency = math.clamp(BaseT + 0.16, 0, 0.92),
         ScaleType = Enum.ScaleType.Slice,
         SliceCenter = Rect.new(49, 49, 450, 450),
         Visible = Library.ShowShadow ~= false,
         ZIndex = 0,
         Parent = Parent,
     })
-    Library._Shadows = Library._Shadows or {}
-    table.insert(Library._Shadows, Img)
-    return Img
+    table.insert(Library._Shadows, Ambient)
+
+    local Contact = New("ImageLabel", {
+        Name = "ContactShadow",
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.5, 2),
+        Size = UDim2.new(1, math.max(18, math.floor(Size * 0.55)), 1, math.max(18, math.floor(Size * 0.55))),
+        Image = "rbxassetid://6015897843",
+        ImageColor3 = Color3.new(0, 0, 0),
+        ImageTransparency = BaseT,
+        ScaleType = Enum.ScaleType.Slice,
+        SliceCenter = Rect.new(49, 49, 450, 450),
+        Visible = Library.ShowShadow ~= false,
+        ZIndex = 0,
+        Parent = Parent,
+    })
+    table.insert(Library._Shadows, Contact)
+    return Contact
 end
 
 function Primitives.IconButton(Options: { [string]: any })
