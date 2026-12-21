@@ -128,13 +128,28 @@ function Create.CornerEx(Parent: Instance, Radii: { TL: number?, TR: number?, BL
     return Corner
 end
 
--- Native Roblox UIBlur component attached directly to a GuiObject
-function Create.Blur(Parent: Instance, Options: { Enabled: boolean?, Strength: any?, Transparency: number?, Color: Color3? }?): Instance?
+-- Detect once whether native Roblox UIBlur (Beta) is available on this client
+local HasNativeUIBlur = pcall(function()
+    local Test = Instance.new("UIBlur")
+    Test:Destroy()
+end)
+Create.HasNativeUIBlur = HasNativeUIBlur
+
+-- Native Roblox UIBlur component attached directly to a GuiObject (with clean frosted transparency fallback)
+function Create.Blur(Parent: Instance, Options: { Enabled: boolean?, Strength: any?, Transparency: number?, Color: Color3?, FallbackTransparency: number? }?): Instance?
+    local Opt = Options or {}
+    if not HasNativeUIBlur then
+        if Parent:IsA("GuiObject") and Opt.Enabled ~= false then
+            if Opt.FallbackTransparency ~= nil then
+                Parent.BackgroundTransparency = Opt.FallbackTransparency
+            end
+        end
+        return nil
+    end
     local Ok, Blur = pcall(Instance.new, "UIBlur")
     if not Ok or not Blur then
         return nil
     end
-    local Opt = Options or {}
     pcall(function()
         local B: any = Blur
         if Opt.Color then B.Color = Opt.Color end

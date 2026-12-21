@@ -841,6 +841,29 @@ __MODULES["theme/Theme"] = function()
         return if #Items > 0 then Items[math.min(2, #Items)] else nil
     end
 
+    -- Detect once whether native Roblox UIBlur (Beta) is available on this client
+    local HasNativeUIBlur = pcall(function()
+        local Test = Instance.new("UIBlur")
+        Test:Destroy()
+    end)
+    Library.HasNativeUIBlur = HasNativeUIBlur
+
+    local StrengthAlphaBonus = {
+        Light = 0.06,
+        Low = 0.06,
+        Medium = 0.14,
+        Heavy = 0.22,
+        High = 0.22,
+    }
+
+    local function ComputeFallbackGlassAlpha(): number
+        local Intensity = math.clamp((Library.BlurIntensity or 75) / 100, 0, 1)
+        local StrengthKey = tostring(Library.BlurStrength or "Medium")
+        local Bonus = StrengthAlphaBonus[StrengthKey] or 0.14
+        -- Smooth frosted translucency range: 0.10 (light) up to 0.48 (heavy 100%)
+        return math.clamp(0.08 + Intensity * 0.22 + Bonus * Intensity, 0.08, 0.50)
+    end
+
     function Library:SetTransparency(Alpha: number)
         local Clamped = math.clamp(tonumber(Alpha) or 0, 0, 0.85)
         Library.UITransparency = Clamped
@@ -851,6 +874,9 @@ __MODULES["theme/Theme"] = function()
     end
 
     function Theme.RegisterUIBlur(Parent: GuiObject): Instance?
+        if not HasNativeUIBlur then
+            return nil
+        end
         local Ok, Blur = pcall(Instance.new, "UIBlur")
         if not Ok or not Blur then return nil end
         pcall(function()
@@ -866,6 +892,13 @@ __MODULES["theme/Theme"] = function()
     end
 
     function Theme.SyncBlur()
+        if not HasNativeUIBlur then
+            -- Frosted transparency fallback for non-beta Roblox clients
+            if Library.BlurEnabled and not Library.Unloaded then
+                Library:SetTransparency(ComputeFallbackGlassAlpha())
+            end
+            return
+        end
         local StrengthItem = ResolveBlurStrength(Library.BlurStrength)
         local BlurT = math.clamp(1 - (Library.BlurIntensity or 75) / 100, 0, 0.9)
         for i = #Library._UIBlurs, 1, -1 do
@@ -893,6 +926,14 @@ __MODULES["theme/Theme"] = function()
     function Library:SetBlur(Enabled: boolean, Strength: any?)
         Library.BlurEnabled = Enabled == true
         if Strength ~= nil then Library.BlurStrength = Strength end
+        if not HasNativeUIBlur then
+            if Library.BlurEnabled then
+                Library:SetTransparency(ComputeFallbackGlassAlpha())
+            else
+                Library:SetTransparency(0)
+            end
+            return
+        end
         if Library.BlurEnabled and (Library.UITransparency or 0) < 0.12 then
             Library:SetTransparency(0.22)
         elseif not Library.BlurEnabled and math.abs((Library.UITransparency or 0) - 0.22) < 0.01 then
@@ -909,6 +950,10 @@ __MODULES["theme/Theme"] = function()
     function Library:SetBlurIntensity(Intensity: number)
         Library.BlurIntensity = math.clamp(tonumber(Intensity) or 75, 0, 100)
         if Library.BlurEnabled then
+            if not HasNativeUIBlur then
+                Library:SetTransparency(ComputeFallbackGlassAlpha())
+                return
+            end
             local Alpha = math.clamp((Library.BlurIntensity / 100) * 0.35, 0.08, 0.45)
             Library:SetTransparency(Alpha)
         end
@@ -1163,13 +1208,28 @@ __MODULES["render/Create"] = function()
         return Corner
     end
 
-    -- Native Roblox UIBlur component attached directly to a GuiObject
-    function Create.Blur(Parent: Instance, Options: { Enabled: boolean?, Strength: any?, Transparency: number?, Color: Color3? }?): Instance?
+    -- Detect once whether native Roblox UIBlur (Beta) is available on this client
+    local HasNativeUIBlur = pcall(function()
+        local Test = Instance.new("UIBlur")
+        Test:Destroy()
+    end)
+    Create.HasNativeUIBlur = HasNativeUIBlur
+
+    -- Native Roblox UIBlur component attached directly to a GuiObject (with clean frosted transparency fallback)
+    function Create.Blur(Parent: Instance, Options: { Enabled: boolean?, Strength: any?, Transparency: number?, Color: Color3?, FallbackTransparency: number? }?): Instance?
+        local Opt = Options or {}
+        if not HasNativeUIBlur then
+            if Parent:IsA("GuiObject") and Opt.Enabled ~= false then
+                if Opt.FallbackTransparency ~= nil then
+                    Parent.BackgroundTransparency = Opt.FallbackTransparency
+                end
+            end
+            return nil
+        end
         local Ok, Blur = pcall(Instance.new, "UIBlur")
         if not Ok or not Blur then
             return nil
         end
-        local Opt = Options or {}
         pcall(function()
             local B: any = Blur
             if Opt.Color then B.Color = Opt.Color end
