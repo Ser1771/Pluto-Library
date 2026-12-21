@@ -335,14 +335,11 @@ function Dropdown.Create(Groupbox: any, Idx: any, Info: { [string]: any }?)
     local function PaintTrigger()
         if Obj.Destroyed or Library.Unloaded then return end
         local Dis = Obj.Disabled
-        Animator.Tween(TriggerStroke, {
-            Color = if DropOpen and not Dis then Theme.Get("AccentColor") elseif Hovered and not Dis then Theme.Get("AccentColor") else Theme.Get("OutlineColor"),
-            Transparency = if Dis then 0.72 elseif DropOpen then 0.15 elseif Hovered then 0.45 else Theme.Get("StrokeTransparency"),
-        }, "Fast")
+        TriggerStroke.Transparency = if Library.HoverOutline and (DropOpen or Hovered) and not Dis then 0.35 else 1
         Animator.Tween(Chevron, {
             Rotation = if DropOpen then 180 else 0,
             ImageColor3 = if DropOpen or Hovered then Theme.Get("AccentColor") else Theme.Get("MutedColor"),
-        }, "Fast")
+        }, "Bounce")
     end
 
     local function CloseDrop()

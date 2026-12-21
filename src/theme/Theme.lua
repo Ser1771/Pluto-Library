@@ -14,13 +14,13 @@ local Theme = {}
 local FONT_FAMILY = "rbxasset://fonts/families/GothamSSm.json"
 
 Theme.Defaults = {
-    BackgroundColor = Color3.fromRGB(13, 14, 18),    -- #0D0E12 deep cosmic midnight
-    PanelColor = Color3.fromRGB(20, 21, 27),         -- #14151B elevated cards & sidebar
-    MainColor = Color3.fromRGB(28, 30, 39),          -- #1C1E27 interactive control fill
+    BackgroundColor = Color3.fromRGB(11, 12, 16),    -- #0B0C10 deep cosmic canvas
+    PanelColor = Color3.fromRGB(19, 21, 28),         -- #13151C borderless elevated cards & sidebar
+    MainColor = Color3.fromRGB(28, 31, 42),          -- #1C1F2A interactive control fill
     AccentColor = Color3.fromRGB(137, 177, 248),     -- #89B1F8 signature Pluto sky-blue
     AccentDark = Color3.fromRGB(82, 122, 204),       -- deep sky gradient end
     AccentDim = Color3.fromRGB(28, 38, 58),          -- tinted switch track / active pill
-    OutlineColor = Color3.fromRGB(34, 37, 48),       -- #222530 hairline border
+    OutlineColor = Color3.fromRGB(34, 37, 48),       -- kept for ThemeManager compatibility
     FontColor = Color3.fromRGB(238, 240, 246),       -- #EEF0F6 crisp primary text
     MutedColor = Color3.fromRGB(126, 131, 152),      -- #7E8398 subtle descriptions
     Font = Font.new(FONT_FAMILY, Enum.FontWeight.Medium),
@@ -34,7 +34,7 @@ Theme.Defaults = {
     WindowTransparency = 0,
     PanelTransparency = 0,
     ControlTransparency = 0,
-    StrokeTransparency = 0.22,
+    StrokeTransparency = 1,
 
     BackgroundImage = "",
 }

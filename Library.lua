@@ -590,13 +590,13 @@ __MODULES["theme/Theme"] = function()
     local FONT_FAMILY = "rbxasset://fonts/families/GothamSSm.json"
 
     Theme.Defaults = {
-        BackgroundColor = Color3.fromRGB(13, 14, 18),    -- #0D0E12 deep cosmic midnight
-        PanelColor = Color3.fromRGB(20, 21, 27),         -- #14151B elevated cards & sidebar
-        MainColor = Color3.fromRGB(28, 30, 39),          -- #1C1E27 interactive control fill
+        BackgroundColor = Color3.fromRGB(11, 12, 16),    -- #0B0C10 deep cosmic canvas
+        PanelColor = Color3.fromRGB(19, 21, 28),         -- #13151C borderless elevated cards & sidebar
+        MainColor = Color3.fromRGB(28, 31, 42),          -- #1C1F2A interactive control fill
         AccentColor = Color3.fromRGB(137, 177, 248),     -- #89B1F8 signature Pluto sky-blue
         AccentDark = Color3.fromRGB(82, 122, 204),       -- deep sky gradient end
         AccentDim = Color3.fromRGB(28, 38, 58),          -- tinted switch track / active pill
-        OutlineColor = Color3.fromRGB(34, 37, 48),       -- #222530 hairline border
+        OutlineColor = Color3.fromRGB(34, 37, 48),       -- kept for ThemeManager compatibility
         FontColor = Color3.fromRGB(238, 240, 246),       -- #EEF0F6 crisp primary text
         MutedColor = Color3.fromRGB(126, 131, 152),      -- #7E8398 subtle descriptions
         Font = Font.new(FONT_FAMILY, Enum.FontWeight.Medium),
@@ -610,7 +610,7 @@ __MODULES["theme/Theme"] = function()
         WindowTransparency = 0,
         PanelTransparency = 0,
         ControlTransparency = 0,
-        StrokeTransparency = 0.22,
+        StrokeTransparency = 1,
 
         BackgroundImage = "",
     }
@@ -1024,9 +1024,10 @@ __MODULES["anim/Animator"] = function()
     local Animator = {}
 
     Animator.Info = {
-        Fast = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-        Normal = TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-        Smooth = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+        Fast = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        Bounce = TweenInfo.new(0.30, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+        Normal = TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+        Smooth = TweenInfo.new(0.34, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
         Spring = TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
         Slow = TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
         Linear = TweenInfo.new(0.2, Enum.EasingStyle.Linear),
@@ -1260,10 +1261,11 @@ __MODULES["render/Create"] = function()
         return Blur
     end
 
-    function Create.Stroke(Parent: Instance, Color: any?, Transparency: any?, Thickness: number?): UIStroke
+    function Create.Stroke(Parent: Instance, Color: any?, _Transparency: any?, Thickness: number?): UIStroke
+        -- Borderless design: strokes stay hidden globally (transparency = 1) so surface contrast & depth shadows lead
         return Create.New("UIStroke", {
             Color = Color or "OutlineColor",
-            Transparency = Transparency or "StrokeTransparency",
+            Transparency = 1,
             Thickness = Thickness or 1,
             Parent = Parent,
         })
@@ -1499,10 +1501,10 @@ __MODULES["render/Primitives"] = function()
         Small = 6,
     }
 
-    function Primitives.Rim(Parent: GuiObject, Strength: number?): UIStroke
+    function Primitives.Rim(Parent: GuiObject, _Strength: number?): UIStroke
         return New("UIStroke", {
             Color = "OutlineColor",
-            Transparency = Strength or "StrokeTransparency",
+            Transparency = 1,
             Thickness = 1,
             Parent = Parent,
         })
@@ -5488,30 +5490,23 @@ __MODULES["elements/Toggle"] = function()
             if Variant == "Switch" and SwitchTrack and SwitchStroke and Knob then
                 local TargetPos = if On then UDim2.fromScale(1, 0.5) else UDim2.fromScale(0, 0.5)
                 local TargetAnchor = if On then Vector2.new(1, 0.5) else Vector2.new(0, 0.5)
-                -- Zen signature: dark crimson-tinted track + bright coral-crimson knob when ON
                 Animator.Tween(SwitchTrack, {
-                    BackgroundColor3 = if On then Theme.Get("AccentDim") else Main,
+                    BackgroundColor3 = if On then Accent else Main,
                     BackgroundTransparency = if Disabled then 0.65 else 0,
                 }, "Fast")
-                Animator.Tween(SwitchStroke, {
-                    Color = if On then Accent else Outline,
-                    Transparency = if Disabled then 0.7 elseif On then 0.45 else Theme.Get("StrokeTransparency"),
-                }, "Fast")
+                SwitchStroke.Transparency = 1
                 Animator.Tween(Knob, {
                     AnchorPoint = TargetAnchor,
                     Position = TargetPos,
-                    BackgroundColor3 = if On then Accent else Theme.Get("MutedColor"),
+                    BackgroundColor3 = if On then Theme.Get("WhiteColor") else Theme.Get("MutedColor"),
                     BackgroundTransparency = if Disabled then 0.5 else 0,
-                }, "Spring")
+                }, "Bounce")
             elseif BoxFrame and BoxStroke and CheckIcon then
                 Animator.Tween(BoxFrame, {
                     BackgroundColor3 = if On then Accent else Main,
                     BackgroundTransparency = if Disabled then 0.7 elseif On then 0.05 else ControlT,
-                }, "Fast")
-                Animator.Tween(BoxStroke, {
-                    Color = if On then Accent else Outline,
-                    Transparency = if Disabled then 0.75 elseif On then 0.2 else Theme.Get("StrokeTransparency"),
-                }, "Fast")
+                }, "Bounce")
+                BoxStroke.Transparency = 1
                 Animator.Tween(CheckIcon, {
                     ImageColor3 = Util.Contrast(Accent),
                     ImageTransparency = if On then (if Disabled then 0.5 else 0) else 1,
@@ -5899,13 +5894,11 @@ __MODULES["elements/Button"] = function()
                 else Theme.Get("FontColor")
 
             Animator.Tween(Base, {
+                Position = UDim2.fromOffset(0, if (Hovered and not Blocked) then -2 else 0),
                 BackgroundColor3 = Fill,
-                BackgroundTransparency = if Blocked then 0.72 elseif Confirming then 0.08 elseif Hovered or Holding then math.max(BaseT - 0.22, 0) else BaseT,
-            }, "Fast")
-            Animator.Tween(Stroke, {
-                Color = if Confirming or Holding then Theme.Get("AccentColor") else Theme.Get("OutlineColor"),
-                Transparency = if Blocked then 0.75 elseif Holding then 0.15 else Theme.Get("StrokeTransparency"),
-            }, "Fast")
+                BackgroundTransparency = if Blocked then 0.72 elseif Confirming then 0.08 elseif Hovered or Holding then math.max(BaseT - 0.16, 0) else BaseT,
+            }, "Bounce")
+            Stroke.Transparency = if Library.HoverOutline and Hovered and not Blocked then 0.35 else 1
             Animator.Tween(Label, {
                 TextColor3 = TextCol,
                 TextTransparency = if Blocked then 0.55 elseif Hovered or Confirming or Holding then 0 else 0.12,
@@ -6233,16 +6226,16 @@ end
 __MODULES["elements/Slider"] = function()
     --[[
         elements/Slider
-        Liquid-glass horizontal slider inspired by the pill scrubber bar in the
-        visual reference: clean track, bright accent fill, circular thumb that
-        expands on hover/drag, value pill and optional right-click (or mobile
-        double-tap) inline numeric editor.
+        Original Pluto iPhone / macOS Control Center Capsule Slider:
+          - Thick 16px full-pill track that smoothly bounces to 19px while dragging
+          - 3-stop accent gradient pill Fill wrapping an embedded circular white iOS knob
+          - Interactive clickable ValuePill -> inline numeric TextBox (works on PC & Mobile)
+          - Bouncy Back.Out animations + zero harsh borders
     ]]
 
     local Library = __require("core/Context")
     local Services = __require("core/Services")
     local Create = __require("render/Create")
-    local Primitives = __require("render/Primitives")
     local Tooltip = __require("overlay/Tooltip")
     local Theme = __require("theme/Theme")
     local Animator = __require("anim/Animator")
@@ -6251,154 +6244,174 @@ __MODULES["elements/Slider"] = function()
     local Maid = __require("core/Maid")
 
     local New = Create.New
-    local RunService = Services.RunService
+    local UserInputService = Services.UserInputService
 
     local Slider = {}
 
     local DefaultInfo = {
         Text = "Slider",
+        Description = nil,
         Default = 0,
         Min = 0,
         Max = 100,
         Rounding = 0,
         Prefix = "",
         Suffix = "",
-        Compact = false,
         HideMax = false,
-        FormatDisplayValue = nil,
-        AllowRightClickInput = true,
-        Callback = function() end,
-        Changed = function() end,
+        Compact = false,
         Disabled = false,
         Visible = true,
         Tooltip = nil,
         DisabledTooltip = nil,
+        Callback = function() end,
     }
 
     function Slider.Create(Groupbox: any, Idx: any, Info: { [string]: any }?)
         local Config = Util.Validate(Info, DefaultInfo)
         local Cleanup = Maid.new()
 
-        local Compact = Config.Compact == true
+        local TrackBaseH = 16
+        local TrackActiveH = 19
+
         local Holder = New("Frame", {
             Name = "Slider_" .. tostring(Idx),
+            AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
-            Size = UDim2.new(1, 0, 0, if Compact then 26 else 44),
+            Size = UDim2.fromScale(1, 0),
             Visible = Config.Visible ~= false,
             ZIndex = (Groupbox.Container.ZIndex or 1) + 1,
             Parent = Groupbox.Container,
         })
+        Create.List(Holder, Enum.FillDirection.Vertical, 5)
 
-        local HeaderRow: Frame?
-        local TitleLabel: TextLabel?
-        local ValueLabel: TextLabel
+        local TopRow = New("Frame", {
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, 20),
+            LayoutOrder = 0,
+            ZIndex = Holder.ZIndex + 1,
+            Parent = Holder,
+        })
 
-        if not Compact then
-            HeaderRow = New("Frame", {
-                BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, 18),
+        local TitleLabel = New("TextLabel", {
+            Position = UDim2.fromOffset(0, 2),
+            Size = UDim2.new(1, -78, 0, 16),
+            Text = Config.Text,
+            FontFace = "FontMedium",
+            TextColor3 = "FontColor",
+            TextSize = 12,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            ZIndex = TopRow.ZIndex + 1,
+            Parent = TopRow,
+        })
+
+        -- Interactive clickable ValuePill + inline numeric TextBox
+        local ValuePill = New("TextButton", {
+            AnchorPoint = Vector2.new(1, 0.5),
+            AutomaticSize = Enum.AutomaticSize.X,
+            BackgroundColor3 = "MainColor",
+            BackgroundTransparency = "ControlTransparency",
+            Position = UDim2.fromScale(1, 0.5),
+            Size = UDim2.fromOffset(0, 20),
+            Text = "",
+            ZIndex = TopRow.ZIndex + 1,
+            Parent = TopRow,
+        })
+        Create.Corner(ValuePill, 6)
+        Create.Padding(ValuePill, 0, 7, 0, 7)
+
+        local ValueLabel = New("TextLabel", {
+            AutomaticSize = Enum.AutomaticSize.X,
+            Size = UDim2.fromOffset(0, 20),
+            Text = "",
+            FontFace = "FontSemi",
+            TextColor3 = "FontColor",
+            TextSize = 11,
+            ZIndex = ValuePill.ZIndex + 1,
+            Parent = ValuePill,
+        })
+
+        local ValueInput = New("TextBox", {
+            AnchorPoint = Vector2.new(1, 0.5),
+            BackgroundColor3 = "BackgroundColor",
+            ClearTextOnFocus = false,
+            FontFace = "FontSemi",
+            Position = UDim2.fromScale(1, 0.5),
+            Size = UDim2.fromOffset(66, 20),
+            Text = "",
+            TextColor3 = "FontColor",
+            TextSize = 11,
+            Visible = false,
+            ZIndex = TopRow.ZIndex + 4,
+            Parent = TopRow,
+        })
+        Create.Corner(ValueInput, 6)
+
+        if typeof(Config.Description) == "string" and Config.Description ~= "" then
+            New("TextLabel", {
+                AutomaticSize = Enum.AutomaticSize.Y,
+                Size = UDim2.fromScale(1, 0),
+                Text = Config.Description,
+                FontFace = "FontRegular",
+                TextColor3 = "MutedColor",
+                TextSize = 10,
+                TextWrapped = true,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                LayoutOrder = 1,
                 ZIndex = Holder.ZIndex + 1,
                 Parent = Holder,
             })
-            TitleLabel = New("TextLabel", {
-                Size = UDim2.new(0.65, 0, 1, 0),
-                Text = Config.Text,
-                FontFace = "FontMedium",
-                TextSize = 13,
-                TextTransparency = 0.15,
-                TextTruncate = Enum.TextTruncate.AtEnd,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                ZIndex = Holder.ZIndex + 1,
-                Parent = HeaderRow,
-            })
-            ValueLabel = New("TextLabel", {
-                AnchorPoint = Vector2.new(1, 0),
-                Position = UDim2.fromScale(1, 0),
-                Size = UDim2.new(0.35, 0, 1, 0),
-                Text = "",
-                FontFace = "FontSemi",
-                TextSize = 12,
-                TextTransparency = 0.3,
-                TextXAlignment = Enum.TextXAlignment.Right,
-                ZIndex = Holder.ZIndex + 1,
-                Parent = HeaderRow,
-            })
         end
 
-        -- Hitbox for comfortable dragging
-        local Hitbox = New("TextButton", {
-            Active = not Config.Disabled,
-            AnchorPoint = Vector2.new(0, 1),
+        local TrackHit = New("TextButton", {
             BackgroundTransparency = 1,
-            Position = UDim2.fromScale(0, 1),
-            Size = UDim2.new(1, 0, 0, if Compact then 24 else 22),
+            Size = UDim2.new(1, 0, 0, 22),
+            Text = "",
+            LayoutOrder = 2,
             ZIndex = Holder.ZIndex + 1,
             Parent = Holder,
         })
 
         local Track = New("Frame", {
             AnchorPoint = Vector2.new(0, 0.5),
-            Position = UDim2.fromScale(0, 0.5),
-            Size = UDim2.new(1, 0, 0, if Compact then 18 else 12),
             BackgroundColor3 = "MainColor",
-            ClipsDescendants = Compact,
-            ZIndex = Hitbox.ZIndex + 1,
-            Parent = Hitbox,
+            BackgroundTransparency = "ControlTransparency",
+            ClipsDescendants = true,
+            Position = UDim2.fromScale(0, 0.5),
+            Size = UDim2.new(1, 0, 0, TrackBaseH),
+            ZIndex = TrackHit.ZIndex + 1,
+            Parent = TrackHit,
         })
-        Create.Corner(Track, Primitives.Radius.Small)
+        Create.Corner(Track, "full")
 
         local Fill = New("Frame", {
             BackgroundColor3 = Color3.new(1, 1, 1),
-            Size = UDim2.fromScale(0, 1),
+            Size = UDim2.new(0, TrackBaseH, 1, 0),
             ZIndex = Track.ZIndex + 1,
             Parent = Track,
         })
-        Create.Corner(Fill, Primitives.Radius.Small)
+        Create.Corner(Fill, "full")
+
         local FillGrad = New("UIGradient", {
-            Color = ColorSequence.new(Theme.Get("AccentColor"), Theme.Get("AccentDark")),
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Theme.Get("AccentDark")),
+                ColorSequenceKeypoint.new(0.55, Theme.Get("AccentColor")),
+                ColorSequenceKeypoint.new(1, Library:GetLighterColor(Theme.Get("AccentColor"))),
+            }),
             Parent = Fill,
         })
 
-        local Thumb: Frame?
-        if not Compact then
-            -- Crisp vertical white pill thumb (5x17)
-            Thumb = New("Frame", {
-                AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.fromScale(0, 0.5),
-                Size = UDim2.fromOffset(5, 17),
-                BackgroundColor3 = "WhiteColor",
-                ZIndex = Track.ZIndex + 2,
-                Parent = Track,
-            })
-            Create.Corner(Thumb :: Frame, "full")
-        else
-            ValueLabel = New("TextLabel", {
-                Size = UDim2.fromScale(1, 1),
-                Text = "",
-                FontFace = "FontSemi",
-                TextSize = 11,
-                ZIndex = Track.ZIndex + 2,
-                Parent = Track,
-            })
-        end
-
-        local EditBox: TextBox?
-        if Config.AllowRightClickInput then
-            EditBox = New("TextBox", {
-                AnchorPoint = Vector2.new(1, 0),
-                Position = if Compact then UDim2.fromScale(1, 0) else UDim2.fromScale(1, 0),
-                Size = if Compact then UDim2.fromScale(1, 1) else UDim2.fromOffset(68, 18),
-                BackgroundColor3 = "MainColor",
-                BackgroundTransparency = 0.15,
-                FontFace = "FontSemi",
-                TextSize = 11,
-                Visible = false,
-                ZIndex = Holder.ZIndex + 5,
-                Parent = if Compact then Track else HeaderRow,
-            })
-            Create.Corner(EditBox :: TextBox, Primitives.Radius.Small)
-            Create.Stroke(EditBox :: TextBox, "AccentColor", 0.2)
-        end
+        -- Embedded circular white iOS knob nested flush inside the right cap of Fill
+        local SliderKnob = New("Frame", {
+            AnchorPoint = Vector2.new(1, 0.5),
+            BackgroundColor3 = Color3.new(1, 1, 1),
+            Position = UDim2.new(1, -1.5, 0.5, 0),
+            Size = UDim2.new(0, TrackBaseH - 3, 1, -3),
+            ZIndex = Fill.ZIndex + 2,
+            Parent = Fill,
+        })
+        Create.Corner(SliderKnob, "full")
+        New("UIAspectRatioConstraint", { AspectRatio = 1, Parent = SliderKnob })
 
         local Clamped = Util.Round(math.clamp(Config.Default, Config.Min, Config.Max), Config.Rounding)
         local Obj = {
@@ -6406,7 +6419,9 @@ __MODULES["elements/Slider"] = function()
             Idx = Idx,
             Parent = Groupbox,
             Holder = Holder,
+            TextLabel = TitleLabel,
             Text = Config.Text,
+            Description = Config.Description,
             Value = Clamped,
             Default = Clamped,
             Min = Config.Min,
@@ -6414,267 +6429,135 @@ __MODULES["elements/Slider"] = function()
             Rounding = Config.Rounding,
             Prefix = Config.Prefix,
             Suffix = Config.Suffix,
-            Compact = Compact,
-            HideMax = Config.HideMax == true,
-            FormatDisplayValue = Config.FormatDisplayValue,
             Disabled = Config.Disabled == true,
             Visible = Config.Visible ~= false,
-            Tooltip = Config.Tooltip,
-            DisabledTooltip = Config.DisabledTooltip,
-            TooltipTable = nil,
             Callback = Config.Callback,
-            Changed = Config.Changed,
+            Changed = nil :: ((number) -> ())?,
             Destroyed = false,
             Maid = Cleanup,
         }
 
-        local Hovered = false
         local Dragging = false
 
-        local function FormatText(): string
-            if typeof(Obj.FormatDisplayValue) == "function" then
-                local Custom = Obj.FormatDisplayValue(Obj, Obj.Value)
-                if Custom ~= nil then
-                    return tostring(Custom)
-                end
+        local function FormatNum(N: number): string
+            if Obj.Rounding <= 0 then
+                return tostring(math.floor(N + 0.5))
             end
-            local ValStr = Util.FormatNumber(Obj.Value, Obj.Rounding)
-            if Compact then
-                return string.format("%s: %s%s%s", Obj.Text, Obj.Prefix, ValStr, Obj.Suffix)
-            elseif Obj.HideMax then
-                return string.format("%s%s%s", Obj.Prefix, ValStr, Obj.Suffix)
-            end
-            local MaxStr = Util.FormatNumber(Obj.Max, Obj.Rounding)
-            return string.format("%s%s%s / %s%s%s", Obj.Prefix, ValStr, Obj.Suffix, Obj.Prefix, MaxStr, Obj.Suffix)
+            return string.format("%." .. tostring(Obj.Rounding) .. "f", N)
         end
 
-        function Obj:Display()
-            if Obj.Destroyed or Library.Unloaded then
-                return
-            end
-            local Span = math.max(Obj.Max - Obj.Min, 1e-6)
+        local function Paint(Instant: boolean?)
+            if Obj.Destroyed or Library.Unloaded then return end
+            local Span = math.max(1e-6, Obj.Max - Obj.Min)
             local Ratio = math.clamp((Obj.Value - Obj.Min) / Span, 0, 1)
+            local H = if Dragging then TrackActiveH else TrackBaseH
+            local TargetSize = UDim2.new(Ratio, math.floor((1 - Ratio) * H), 1, 0)
 
-            ValueLabel.Text = FormatText()
-            Fill.Size = UDim2.fromScale(Ratio, 1)
-            if Thumb then
-                Thumb.Position = UDim2.fromScale(Ratio, 0.5)
-                local ThumbH = if Dragging then 19 elseif Hovered then 18 else 16
-                Animator.Tween(Thumb, {
-                    Size = UDim2.fromOffset(if Dragging then 6 else 5, ThumbH),
-                    BackgroundColor3 = if Obj.Disabled then Theme.Get("OutlineColor") else Theme.Get("WhiteColor"),
-                }, "Fast")
-            end
+            ValueLabel.Text = Obj.Prefix .. FormatNum(Obj.Value) .. Obj.Suffix
+            TitleLabel.TextTransparency = if Obj.Disabled then 0.55 else 0
 
-            if Obj.Disabled then
-                FillGrad.Color = ColorSequence.new(Theme.Get("OutlineColor"), Theme.Get("OutlineColor"))
+            if Instant or Dragging then
+                Fill.Size = TargetSize
             else
-                FillGrad.Color = ColorSequence.new(Theme.Get("AccentColor"), Theme.Get("AccentDark"))
+                Animator.Tween(Fill, { Size = TargetSize }, "Bounce")
             end
-            if TitleLabel then
-                TitleLabel.TextTransparency = if Obj.Disabled then 0.65 elseif Hovered or Dragging then 0 else 0.18
-            end
-            ValueLabel.TextTransparency = if Obj.Disabled then 0.65 elseif Hovered or Dragging then 0 else 0.3
+
+            FillGrad.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Theme.Get("AccentDark")),
+                ColorSequenceKeypoint.new(0.55, Theme.Get("AccentColor")),
+                ColorSequenceKeypoint.new(1, Library:GetLighterColor(Theme.Get("AccentColor"))),
+            })
         end
 
-        function Obj:UpdateColors()
-            Obj:Display()
-        end
-
-        function Obj:OnChanged(Callback: (number) -> ())
-            Obj.Changed = Callback
-        end
-
-        function Obj:SetValue(Raw: any)
-            local Num = tonumber(Raw)
-            if not Num then
+        function Obj:SetValue(Val: number)
+            local Num = tonumber(Val)
+            if not Num then return end
+            local Next = Util.Round(math.clamp(Num, Obj.Min, Obj.Max), Obj.Rounding)
+            if Next == Obj.Value then
+                Paint(false)
                 return
             end
-            Num = Util.Round(math.clamp(Num, Obj.Min, Obj.Max), Obj.Rounding)
-            if Num == Obj.Value then
-                Obj:Display()
-                return
-            end
-            Obj.Value = Num
-            Obj:Display()
-            if not Obj.Disabled then
-                Util.SafeCall(Obj.Callback, Obj.Value)
-                Util.SafeCall(Obj.Changed, Obj.Value)
-            end
+            Obj.Value = Next
+            Paint(false)
+            Util.SafeCall(Obj.Callback, Obj.Value)
+            if Obj.Changed then Util.SafeCall(Obj.Changed, Obj.Value) end
+            if Library.UpdateDependencyBoxes then Library:UpdateDependencyBoxes() end
         end
 
-        function Obj:SetMin(NewMin: number)
-            assert(NewMin < Obj.Max, "Min must be less than Max")
-            Obj.Min = NewMin
-            Obj:SetValue(math.clamp(Obj.Value, Obj.Min, Obj.Max))
-            Obj:Display()
-        end
-
-        function Obj:SetMax(NewMax: number)
-            assert(NewMax > Obj.Min, "Max must be greater than Min")
-            Obj.Max = NewMax
-            Obj:SetValue(math.clamp(Obj.Value, Obj.Min, Obj.Max))
-            Obj:Display()
-        end
-
-        function Obj:SetDisabled(Disabled: boolean)
-            Obj.Disabled = Disabled == true
-            Hitbox.Active = not Obj.Disabled
-            if Obj.TooltipTable then
-                Obj.TooltipTable.Disabled = Obj.Disabled
-            end
-            Obj:Display()
-        end
-
-        function Obj:SetVisible(Visible: boolean)
-            Obj.Visible = Visible == true
+        function Obj:OnChanged(Cb: (number) -> ()) Obj.Changed = Cb end
+        function Obj:SetDisabled(D: boolean) Obj.Disabled = D == true; Paint(true) end
+        function Obj:SetVisible(V: boolean)
+            Obj.Visible = V == true
             Holder.Visible = Obj.Visible
-            if Groupbox.Resize then
-                Groupbox:Resize()
-            end
+            if Groupbox.Resize then Groupbox:Resize() end
         end
-
-        function Obj:SetText(Text: string)
-            Obj.Text = tostring(Text)
-            if TitleLabel then
-                TitleLabel.Text = Obj.Text
-            else
-                Obj:Display()
-            end
-        end
-
-        function Obj:SetPrefix(Prefix: string)
-            Obj.Prefix = tostring(Prefix)
-            Obj:Display()
-        end
-
-        function Obj:SetSuffix(Suffix: string)
-            Obj.Suffix = tostring(Suffix)
-            Obj:Display()
-        end
-
+        function Obj:SetText(T: string) Obj.Text = tostring(T); TitleLabel.Text = Obj.Text end
+        function Obj:SetMin(M: number) Obj.Min = M; Obj:SetValue(Obj.Value) end
+        function Obj:SetMax(M: number) Obj.Max = M; Obj:SetValue(Obj.Value) end
         function Obj:Destroy()
-            if Obj.Destroyed then
-                return
-            end
+            if Obj.Destroyed then return end
             Obj.Destroyed = true
-            if Obj.TooltipTable then
-                Obj.TooltipTable:Destroy()
-            end
             Cleanup:Clean()
             Holder:Destroy()
-
-            local ElemIdx = table.find(Groupbox.Elements, Obj)
-            if ElemIdx then
-                table.remove(Groupbox.Elements, ElemIdx)
-            end
-            if Idx ~= nil then
-                Library.Options[Idx] = nil
-            end
-            if Groupbox.Resize then
-                Groupbox:Resize()
-            end
+            local i = table.find(Groupbox.Elements, Obj)
+            if i then table.remove(Groupbox.Elements, i) end
+            if Idx ~= nil then Library.Options[Idx] = nil end
+            if Groupbox.Resize then Groupbox:Resize() end
         end
 
-        if EditBox then
-            Cleanup:Connect(EditBox.FocusLost, function()
-                (EditBox :: TextBox).Visible = false
-                ValueLabel.Visible = true
-                local Num = tonumber((EditBox :: TextBox).Text)
-                if Num then
-                    Obj:SetValue(Num)
-                end
-            end)
+        local function UpdateFromX(X: number)
+            local Left = Track.AbsolutePosition.X
+            local Width = math.max(1, Track.AbsoluteSize.X)
+            local T = math.clamp((X - Left) / Width, 0, 1)
+            Obj:SetValue(Obj.Min + (Obj.Max - Obj.Min) * T)
         end
 
-        local function OpenInlineEdit()
-            if not EditBox or Obj.Disabled then
-                return
-            end
-            EditBox.Text = tostring(Obj.Value)
-            EditBox.Visible = true
-            ValueLabel.Visible = false
-            task.defer(function()
-                if EditBox and EditBox.Parent then
-                    EditBox:CaptureFocus()
-                end
-            end)
-        end
-
-        local LastTap = 0
-        Cleanup:Connect(Hitbox.InputBegan, function(InputObj: InputObject)
-            if Obj.Disabled then
-                return
-            end
-            if InputObj.UserInputType == Enum.UserInputType.MouseButton2 then
-                OpenInlineEdit()
-                return
-            end
-            if not Input.IsClick(InputObj) then
-                return
-            end
-            if Library.IsMobile and InputObj.UserInputType == Enum.UserInputType.Touch then
-                local Now = os.clock()
-                if Now - LastTap < 0.3 then
-                    LastTap = 0
-                    OpenInlineEdit()
-                    return
-                end
-                LastTap = Now
-            end
-
+        Cleanup:Give(TrackHit.InputBegan:Connect(function(I: InputObject)
+            if Obj.Disabled or not Input.IsClick(I) then return end
             Dragging = true
-            Obj:Display()
-
-            local EndConn: RBXScriptConnection?
-            EndConn = InputObj.Changed:Connect(function()
-                if InputObj.UserInputState == Enum.UserInputState.End then
-                    Dragging = false
-                    if EndConn then
-                        EndConn:Disconnect()
-                        EndConn = nil
-                    end
-                    Obj:Display()
-                end
-            end)
-
-            while Dragging and not Obj.Destroyed and Track.Parent do
-                local MouseX = Input.MousePosition().X
-                local TrackX, TrackW = Track.AbsolutePosition.X, Track.AbsoluteSize.X
-                if TrackW > 0 then
-                    local Ratio = math.clamp((MouseX - TrackX) / TrackW, 0, 1)
-                    local Raw = Obj.Min + (Obj.Max - Obj.Min) * Ratio
-                    Obj:SetValue(Raw)
-                end
-                RunService.RenderStepped:Wait()
-            end
-        end)
-
-        Input.Track(Hitbox, {
-            Hover = function(H)
-                Hovered = H
-                Obj:Display()
-            end,
-        }, Cleanup)
-
-        Cleanup:Give(Theme.OnUpdate(function()
-            Obj:Display()
+            Animator.Tween(Track, { Size = UDim2.new(1, 0, 0, TrackActiveH) }, "Bounce")
+            UpdateFromX(I.Position.X)
         end))
 
-        if typeof(Obj.Tooltip) == "string" or typeof(Obj.DisabledTooltip) == "string" then
-            Obj.TooltipTable = Tooltip.Attach(Hitbox, Obj.Tooltip, Obj.DisabledTooltip)
-            Obj.TooltipTable.Disabled = Obj.Disabled
-        end
+        Cleanup:Give(UserInputService.InputChanged:Connect(function(I: InputObject)
+            if Dragging and Input.IsMove(I) then
+                UpdateFromX(I.Position.X)
+            end
+        end))
 
+        Cleanup:Give(UserInputService.InputEnded:Connect(function(I: InputObject)
+            if Dragging and (I.UserInputType == Enum.UserInputType.MouseButton1 or I.UserInputType == Enum.UserInputType.Touch) then
+                Dragging = false
+                Animator.Tween(Track, { Size = UDim2.new(1, 0, 0, TrackBaseH) }, "Bounce")
+                Paint(false)
+            end
+        end))
+
+        -- Click ValuePill to type exact number inline
+        Cleanup:Give(ValuePill.MouseButton1Click:Connect(function()
+            if Obj.Disabled then return end
+            ValuePill.Visible = false
+            ValueInput.Visible = true
+            ValueInput.Text = FormatNum(Obj.Value)
+            ValueInput:CaptureFocus()
+        end))
+
+        Cleanup:Give(ValueInput.FocusLost:Connect(function()
+            local Parsed = tonumber(ValueInput.Text)
+            if Parsed then Obj:SetValue(Parsed) end
+            ValueInput.Visible = false
+            ValuePill.Visible = true
+        end))
+
+        if Config.Tooltip or Config.DisabledTooltip then
+            Cleanup:Give(Tooltip.Attach(TrackHit, Config.Tooltip, Config.DisabledTooltip, function() return Obj.Disabled end))
+        end
+        Cleanup:Give(Theme.OnUpdate(function() Paint(true) end))
+
+        Paint(true)
+        if Idx ~= nil then Library.Options[Idx] = Obj end
         table.insert(Groupbox.Elements, Obj)
-        if Idx ~= nil then
-            Library.Options[Idx] = Obj
-        end
-
-        Obj:Display()
-        if Groupbox.Resize then
-            Groupbox:Resize()
-        end
+        if Groupbox.Resize then Groupbox:Resize() end
 
         return Obj
     end
@@ -7307,14 +7190,11 @@ __MODULES["elements/Dropdown"] = function()
         local function PaintTrigger()
             if Obj.Destroyed or Library.Unloaded then return end
             local Dis = Obj.Disabled
-            Animator.Tween(TriggerStroke, {
-                Color = if DropOpen and not Dis then Theme.Get("AccentColor") elseif Hovered and not Dis then Theme.Get("AccentColor") else Theme.Get("OutlineColor"),
-                Transparency = if Dis then 0.72 elseif DropOpen then 0.15 elseif Hovered then 0.45 else Theme.Get("StrokeTransparency"),
-            }, "Fast")
+            TriggerStroke.Transparency = if Library.HoverOutline and (DropOpen or Hovered) and not Dis then 0.35 else 1
             Animator.Tween(Chevron, {
                 Rotation = if DropOpen then 180 else 0,
                 ImageColor3 = if DropOpen or Hovered then Theme.Get("AccentColor") else Theme.Get("MutedColor"),
-            }, "Fast")
+            }, "Bounce")
         end
 
         local function CloseDrop()
@@ -11183,12 +11063,9 @@ __MODULES["containers/ModuleCard"] = function()
             Animator.Tween(SwitchKnob, {
                 Position = UDim2.new(0, if On then 19 else 2, 0.5, 0),
                 BackgroundColor3 = if On then Theme.Get("WhiteColor") else Theme.Get("MutedColor"),
-            }, "Fast")
+            }, "Bounce")
             if CardStroke then
-                Animator.Tween(CardStroke, {
-                    Color = if On then Theme.Get("AccentColor") else Theme.Get("OutlineColor"),
-                    Transparency = if On then 0.58 else Theme.Get("StrokeTransparency"),
-                }, "Fast")
+                CardStroke.Transparency = 1
             end
         end
 
@@ -11209,7 +11086,7 @@ __MODULES["containers/ModuleCard"] = function()
 
         function Mod:SetExpanded(State: boolean)
             Mod.Expanded = State == true
-            Animator.Tween(ExpandBtn.Icon, { Rotation = if Mod.Expanded then 180 else 0 }, "Fast")
+            Animator.Tween(ExpandBtn.Icon, { Rotation = if Mod.Expanded then 180 else 0 }, "Bounce")
             Mod:Resize()
         end
 
@@ -12303,10 +12180,10 @@ __MODULES["window/Tab"] = function()
             local Active = IsActive()
             if IsSub then
                 Animator.Tween(NavBtn, {
-                    Position = UDim2.fromOffset(0, if Active or Hovered then 1 else 3),
+                    Position = UDim2.fromOffset(0, if Active or Hovered then 0 else 3),
                     BackgroundColor3 = if Active then Theme.Get("AccentDim") else Theme.Get("PanelColor"),
                     BackgroundTransparency = if Active then 0.08 elseif Hovered then 0.04 else Theme.Get("PanelTransparency"),
-                }, "Fast")
+                }, "Bounce")
                 if PageGrad then PageGrad.Enabled = Active end
                 if NavIcon then
                     Animator.Tween(NavIcon, { ImageColor3 = if Active then Theme.Get("AccentColor") elseif Hovered then Theme.Get("FontColor") else Theme.Get("MutedColor") }, "Fast")
@@ -14919,7 +14796,12 @@ __MODULES["features/PlutoLoading"] = function()
             Parent = TopRow,
         })
         Create.Corner(EmblemWrap, 11)
-        local RingStroke = Create.Stroke(EmblemWrap, "AccentColor", 0.18, 1.6)
+        local RingStroke = New("UIStroke", {
+            Color = "AccentColor",
+            Transparency = 0.18,
+            Thickness = 1.6,
+            Parent = EmblemWrap,
+        })
         local RingGrad = New("UIGradient", {
             Transparency = NumberSequence.new({
                 NumberSequenceKeypoint.new(0, 0),

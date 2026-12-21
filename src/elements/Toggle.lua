@@ -201,30 +201,23 @@ local function CreateToggle(Groupbox: any, Idx: any, Info: { [string]: any }?, V
         if Variant == "Switch" and SwitchTrack and SwitchStroke and Knob then
             local TargetPos = if On then UDim2.fromScale(1, 0.5) else UDim2.fromScale(0, 0.5)
             local TargetAnchor = if On then Vector2.new(1, 0.5) else Vector2.new(0, 0.5)
-            -- Zen signature: dark crimson-tinted track + bright coral-crimson knob when ON
             Animator.Tween(SwitchTrack, {
-                BackgroundColor3 = if On then Theme.Get("AccentDim") else Main,
+                BackgroundColor3 = if On then Accent else Main,
                 BackgroundTransparency = if Disabled then 0.65 else 0,
             }, "Fast")
-            Animator.Tween(SwitchStroke, {
-                Color = if On then Accent else Outline,
-                Transparency = if Disabled then 0.7 elseif On then 0.45 else Theme.Get("StrokeTransparency"),
-            }, "Fast")
+            SwitchStroke.Transparency = 1
             Animator.Tween(Knob, {
                 AnchorPoint = TargetAnchor,
                 Position = TargetPos,
-                BackgroundColor3 = if On then Accent else Theme.Get("MutedColor"),
+                BackgroundColor3 = if On then Theme.Get("WhiteColor") else Theme.Get("MutedColor"),
                 BackgroundTransparency = if Disabled then 0.5 else 0,
-            }, "Spring")
+            }, "Bounce")
         elseif BoxFrame and BoxStroke and CheckIcon then
             Animator.Tween(BoxFrame, {
                 BackgroundColor3 = if On then Accent else Main,
                 BackgroundTransparency = if Disabled then 0.7 elseif On then 0.05 else ControlT,
-            }, "Fast")
-            Animator.Tween(BoxStroke, {
-                Color = if On then Accent else Outline,
-                Transparency = if Disabled then 0.75 elseif On then 0.2 else Theme.Get("StrokeTransparency"),
-            }, "Fast")
+            }, "Bounce")
+            BoxStroke.Transparency = 1
             Animator.Tween(CheckIcon, {
                 ImageColor3 = Util.Contrast(Accent),
                 ImageTransparency = if On then (if Disabled then 0.5 else 0) else 1,

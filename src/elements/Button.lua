@@ -239,13 +239,11 @@ local function BuildOne(Groupbox: any, Holder: Frame, Info: { [string]: any }, I
             else Theme.Get("FontColor")
 
         Animator.Tween(Base, {
+            Position = UDim2.fromOffset(0, if (Hovered and not Blocked) then -2 else 0),
             BackgroundColor3 = Fill,
-            BackgroundTransparency = if Blocked then 0.72 elseif Confirming then 0.08 elseif Hovered or Holding then math.max(BaseT - 0.22, 0) else BaseT,
-        }, "Fast")
-        Animator.Tween(Stroke, {
-            Color = if Confirming or Holding then Theme.Get("AccentColor") else Theme.Get("OutlineColor"),
-            Transparency = if Blocked then 0.75 elseif Holding then 0.15 else Theme.Get("StrokeTransparency"),
-        }, "Fast")
+            BackgroundTransparency = if Blocked then 0.72 elseif Confirming then 0.08 elseif Hovered or Holding then math.max(BaseT - 0.16, 0) else BaseT,
+        }, "Bounce")
+        Stroke.Transparency = if Library.HoverOutline and Hovered and not Blocked then 0.35 else 1
         Animator.Tween(Label, {
             TextColor3 = TextCol,
             TextTransparency = if Blocked then 0.55 elseif Hovered or Confirming or Holding then 0 else 0.12,

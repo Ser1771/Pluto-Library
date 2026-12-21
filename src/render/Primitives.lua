@@ -25,10 +25,10 @@ Primitives.Radius = {
     Small = 6,
 }
 
-function Primitives.Rim(Parent: GuiObject, Strength: number?): UIStroke
+function Primitives.Rim(Parent: GuiObject, _Strength: number?): UIStroke
     return New("UIStroke", {
         Color = "OutlineColor",
-        Transparency = Strength or "StrokeTransparency",
+        Transparency = 1,
         Thickness = 1,
         Parent = Parent,
     })

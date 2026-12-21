@@ -113,7 +113,12 @@ function Library:CreateLoading(Config: {
         Parent = TopRow,
     })
     Create.Corner(EmblemWrap, 11)
-    local RingStroke = Create.Stroke(EmblemWrap, "AccentColor", 0.18, 1.6)
+    local RingStroke = New("UIStroke", {
+        Color = "AccentColor",
+        Transparency = 0.18,
+        Thickness = 1.6,
+        Parent = EmblemWrap,
+    })
     local RingGrad = New("UIGradient", {
         Transparency = NumberSequence.new({
             NumberSequenceKeypoint.new(0, 0),

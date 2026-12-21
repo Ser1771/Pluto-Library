@@ -170,10 +170,11 @@ function Create.Blur(Parent: Instance, Options: { Enabled: boolean?, Strength: a
     return Blur
 end
 
-function Create.Stroke(Parent: Instance, Color: any?, Transparency: any?, Thickness: number?): UIStroke
+function Create.Stroke(Parent: Instance, Color: any?, _Transparency: any?, Thickness: number?): UIStroke
+    -- Borderless design: strokes stay hidden globally (transparency = 1) so surface contrast & depth shadows lead
     return Create.New("UIStroke", {
         Color = Color or "OutlineColor",
-        Transparency = Transparency or "StrokeTransparency",
+        Transparency = 1,
         Thickness = Thickness or 1,
         Parent = Parent,
     })

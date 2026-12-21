@@ -226,12 +226,9 @@ function ModuleCard.Create(Tab: any, ParentCol: GuiObject, Idx: any, Info: { [st
         Animator.Tween(SwitchKnob, {
             Position = UDim2.new(0, if On then 19 else 2, 0.5, 0),
             BackgroundColor3 = if On then Theme.Get("WhiteColor") else Theme.Get("MutedColor"),
-        }, "Fast")
+        }, "Bounce")
         if CardStroke then
-            Animator.Tween(CardStroke, {
-                Color = if On then Theme.Get("AccentColor") else Theme.Get("OutlineColor"),
-                Transparency = if On then 0.58 else Theme.Get("StrokeTransparency"),
-            }, "Fast")
+            CardStroke.Transparency = 1
         end
     end
 
@@ -252,7 +249,7 @@ function ModuleCard.Create(Tab: any, ParentCol: GuiObject, Idx: any, Info: { [st
 
     function Mod:SetExpanded(State: boolean)
         Mod.Expanded = State == true
-        Animator.Tween(ExpandBtn.Icon, { Rotation = if Mod.Expanded then 180 else 0 }, "Fast")
+        Animator.Tween(ExpandBtn.Icon, { Rotation = if Mod.Expanded then 180 else 0 }, "Bounce")
         Mod:Resize()
     end
 

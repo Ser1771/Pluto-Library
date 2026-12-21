@@ -378,10 +378,10 @@ function TabModule.Create(Window: any, ParentTab: any?, Mode: "Standard" | "Key"
         local Active = IsActive()
         if IsSub then
             Animator.Tween(NavBtn, {
-                Position = UDim2.fromOffset(0, if Active or Hovered then 1 else 3),
+                Position = UDim2.fromOffset(0, if Active or Hovered then 0 else 3),
                 BackgroundColor3 = if Active then Theme.Get("AccentDim") else Theme.Get("PanelColor"),
                 BackgroundTransparency = if Active then 0.08 elseif Hovered then 0.04 else Theme.Get("PanelTransparency"),
-            }, "Fast")
+            }, "Bounce")
             if PageGrad then PageGrad.Enabled = Active end
             if NavIcon then
                 Animator.Tween(NavIcon, { ImageColor3 = if Active then Theme.Get("AccentColor") elseif Hovered then Theme.Get("FontColor") else Theme.Get("MutedColor") }, "Fast")
