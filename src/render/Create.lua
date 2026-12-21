@@ -157,9 +157,11 @@ function Create.Blur(Parent: Instance, Options: { Enabled: boolean?, Strength: a
         if Opt.Strength ~= nil then
             if typeof(Opt.Strength) == "EnumItem" then
                 B.Strength = Opt.Strength
-            elseif typeof(Opt.Strength) == "string" and (Enum :: any).UIBlurStrength then
-                local Item = (Enum :: any).UIBlurStrength[Opt.Strength]
-                if Item then B.Strength = Item end
+            elseif typeof(Opt.Strength) == "string" then
+                local Map = { Low = "Light", Light = "Light", Medium = "Medium", High = "Heavy", Heavy = "Heavy" }
+                local Wanted = Map[Opt.Strength] or Opt.Strength
+                local OkEnum, Item = pcall(function() return (Enum :: any).UIBlurStrength[Wanted] end)
+                if OkEnum and Item then B.Strength = Item end
             end
         end
         B.Enabled = Opt.Enabled == true

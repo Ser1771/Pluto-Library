@@ -833,12 +833,22 @@ __MODULES["theme/Theme"] = function()
         if typeof(Strength) == "EnumItem" then return Strength end
         local Ok, BlurEnum = pcall(function() return (Enum :: any).UIBlurStrength end)
         if not Ok or not BlurEnum then return nil end
-        local Map = { Light = "Low", Medium = "Medium", Heavy = "High", Low = "Low", High = "High" }
-        local Key = if typeof(Strength) == "string" then (Map[Strength] or Strength) else "Medium"
-        local Direct = BlurEnum[Key]
-        if Direct then return Direct end
-        local Items = BlurEnum:GetEnumItems()
-        return if #Items > 0 then Items[math.min(2, #Items)] else nil
+
+        local Map = { Low = "Light", Light = "Light", Medium = "Medium", High = "Heavy", Heavy = "Heavy" }
+        local Wanted = if typeof(Strength) == "string" then (Map[Strength] or Strength) else "Medium"
+
+        local FoundOk, Direct = pcall(function() return BlurEnum[Wanted] end)
+        if FoundOk and Direct then return Direct end
+
+        local ItemsOk, Items = pcall(function() return BlurEnum:GetEnumItems() end)
+        if ItemsOk and typeof(Items) == "table" and #Items > 0 then
+            local Lower = string.lower(Wanted)
+            for _, Item in Items do
+                if string.lower(Item.Name) == Lower then return Item end
+            end
+            return Items[math.min(2, #Items)]
+        end
+        return nil
     end
 
     -- Detect once whether native Roblox UIBlur (Beta) is available on this client
@@ -1237,9 +1247,11 @@ __MODULES["render/Create"] = function()
             if Opt.Strength ~= nil then
                 if typeof(Opt.Strength) == "EnumItem" then
                     B.Strength = Opt.Strength
-                elseif typeof(Opt.Strength) == "string" and (Enum :: any).UIBlurStrength then
-                    local Item = (Enum :: any).UIBlurStrength[Opt.Strength]
-                    if Item then B.Strength = Item end
+                elseif typeof(Opt.Strength) == "string" then
+                    local Map = { Low = "Light", Light = "Light", Medium = "Medium", High = "Heavy", Heavy = "Heavy" }
+                    local Wanted = Map[Opt.Strength] or Opt.Strength
+                    local OkEnum, Item = pcall(function() return (Enum :: any).UIBlurStrength[Wanted] end)
+                    if OkEnum and Item then B.Strength = Item end
                 end
             end
             B.Enabled = Opt.Enabled == true
