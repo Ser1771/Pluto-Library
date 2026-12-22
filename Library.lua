@@ -1903,8 +1903,14 @@ __MODULES["render/Screen"] = function()
         end
     end
 
-    function Library:SetDPIScale(Value: number)
-        local Raw = tonumber(Value) or 100
+    function Library:SetDPIScale(Value: any)
+        local Raw: number
+        if typeof(Value) == "string" then
+            local Cleaned = string.gsub(Value, "%%", "")
+            Raw = tonumber(Cleaned) or 100
+        else
+            Raw = tonumber(Value) or 100
+        end
         -- Accept both percentage (50..200) and direct scale factor (0.5..2.0)
         local Factor = math.clamp(if Raw <= 3 then Raw else (Raw / 100), 0.5, 2)
         Library.DPIScale = Factor
@@ -1917,7 +1923,7 @@ __MODULES["render/Screen"] = function()
             end
         end
     end
-    Screen.SetDPIScale = function(Value: number)
+    Screen.SetDPIScale = function(Value: any)
         Library:SetDPIScale(Value)
     end
 
@@ -12993,7 +12999,8 @@ __MODULES["features/SettingsTab"] = function()
                 Values = { "75%", "85%", "100%", "115%", "125%", "150%" },
                 Default = "100%",
                 Callback = function(V)
-                    local Num = tonumber(string.gsub(tostring(V), "%%", "")) or 100
+                    local Clean = string.gsub(tostring(V), "%%", "")
+                    local Num = tonumber(Clean) or 100
                     Library:SetDPIScale(Num)
                 end,
             })

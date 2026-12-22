@@ -159,7 +159,8 @@ function SettingsTab.Attach(Window: any)
             Values = { "75%", "85%", "100%", "115%", "125%", "150%" },
             Default = "100%",
             Callback = function(V)
-                local Num = tonumber(string.gsub(tostring(V), "%%", "")) or 100
+                local Clean = string.gsub(tostring(V), "%%", "")
+                local Num = tonumber(Clean) or 100
                 Library:SetDPIScale(Num)
             end,
         })
