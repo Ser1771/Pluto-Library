@@ -12068,8 +12068,14 @@ __MODULES["window/Drag"] = function()
         end)
     end
 
-    function Drag.MakeResizable(Target: GuiObject, Handle: GuiObject, OnResize: (() -> ())?, EdgeMode: ("Corner" | "Right" | "Bottom" | "Left")?)
-        local Mode = EdgeMode or "Corner"
+    function Drag.MakeResizable(
+        Target: GuiObject,
+        Handle: GuiObject,
+        OnResize: (() -> ())?,
+        EdgeMode: ("Corner" | "BottomRight" | "BottomLeft" | "TopRight" | "TopLeft" | "Right" | "Bottom" | "Left" | "Top")?,
+        OnStateChange: ((boolean) -> ())?
+    )
+        local Mode = if EdgeMode == "Corner" or EdgeMode == nil then "BottomRight" else EdgeMode
         local Dragging = false
         local ActiveInput: InputObject? = nil
         local StartMouse = Vector2.zero
@@ -12082,6 +12088,7 @@ __MODULES["window/Drag"] = function()
             if not Dragging then return end
             Dragging = false
             ActiveInput = nil
+            if OnStateChange then Util.SafeCall(OnStateChange, false) end
             if EndConn then
                 EndConn:Disconnect()
                 EndConn = nil
@@ -12099,6 +12106,7 @@ __MODULES["window/Drag"] = function()
             StartW = Target.AbsoluteSize.X / Scale
             StartH = Target.AbsoluteSize.Y / Scale
             StartPos = Target.Position
+            if OnStateChange then Util.SafeCall(OnStateChange, true) end
 
             if EndConn then EndConn:Disconnect() end
             EndConn = InputObj.Changed:Connect(function()
@@ -12132,20 +12140,31 @@ __MODULES["window/Drag"] = function()
 
             local NextW = StartW
             local NextH = StartH
+            local OffsetX = 0
+            local OffsetY = 0
 
-            if Mode == "Corner" then
+            local HasRight = Mode == "Right" or Mode == "BottomRight" or Mode == "TopRight"
+            local HasLeft = Mode == "Left" or Mode == "BottomLeft" or Mode == "TopLeft"
+            local HasBottom = Mode == "Bottom" or Mode == "BottomRight" or Mode == "BottomLeft"
+            local HasTop = Mode == "Top" or Mode == "TopRight" or Mode == "TopLeft"
+
+            if HasRight then
                 NextW = math.clamp(StartW + Delta.X, Min.X, MaxW)
-                NextH = math.clamp(StartH + Delta.Y, Min.Y, MaxH)
-            elseif Mode == "Right" then
-                NextW = math.clamp(StartW + Delta.X, Min.X, MaxW)
-            elseif Mode == "Bottom" then
-                NextH = math.clamp(StartH + Delta.Y, Min.Y, MaxH)
-            elseif Mode == "Left" then
+            elseif HasLeft then
                 NextW = math.clamp(StartW - Delta.X, Min.X, MaxW)
-                local ActualDeltaX = (StartW - NextW) * Scale
-                Target.Position = UDim2.new(StartPos.X.Scale, StartPos.X.Offset + ActualDeltaX, StartPos.Y.Scale, StartPos.Y.Offset)
+                OffsetX = (StartW - NextW) * Scale
             end
 
+            if HasBottom then
+                NextH = math.clamp(StartH + Delta.Y, Min.Y, MaxH)
+            elseif HasTop then
+                NextH = math.clamp(StartH - Delta.Y, Min.Y, MaxH)
+                OffsetY = (StartH - NextH) * Scale
+            end
+
+            if OffsetX ~= 0 or OffsetY ~= 0 then
+                Target.Position = UDim2.new(StartPos.X.Scale, StartPos.X.Offset + OffsetX, StartPos.Y.Scale, StartPos.Y.Offset + OffsetY)
+            end
             Target.Size = UDim2.fromOffset(math.floor(NextW + 0.5), math.floor(NextH + 0.5))
             if OnResize then
                 Util.SafeCall(OnResize)
@@ -13677,25 +13696,58 @@ __MODULES["window/Window"] = function()
         local ClearEmptyBtn = Primitives.PillButton({ Text = "Clear Search", Icon = "x", Variant = "Primary", Height = 28, ZIndex = 9, Parent = EmptySearchCard, Callback = function() SearchBox.Text = "" end })
         Cleanup:Give(ClearEmptyBtn)
 
-        -- High-ZIndex Edge & Corner Resize Handles (Right, Bottom, Left & Bottom-Right Grip)
-        local ResizeHandle = New("TextButton", {
-            Name = "ResizeGrip",
-            AnchorPoint = Vector2.new(1, 1),
-            Position = UDim2.new(1, 2, 1, 2),
-            Size = UDim2.fromOffset(24, 24),
-            BackgroundTransparency = 1,
-            Text = "",
-            Visible = Config.Resizable ~= false,
-            ZIndex = 30,
-            Parent = Root,
-        })
+        -- 8-Direction Edge & Corner Resize Handles with subtle accent hover/drag glow strips
+        local ResizeHandles: { { Btn: TextButton, Mode: any, Bar: Frame? } } = {}
+
+        local function MakeEdgeHandle(Name: string, Mode: any, Anchor: Vector2, Pos: UDim2, Size: UDim2, BarPos: UDim2?, BarSize: UDim2?, BarAnchor: Vector2?)
+            local Btn = New("TextButton", {
+                Name = Name,
+                AnchorPoint = Anchor,
+                Position = Pos,
+                Size = Size,
+                BackgroundTransparency = 1,
+                Text = "",
+                Visible = Config.Resizable ~= false,
+                ZIndex = 29,
+                Parent = Root,
+            })
+            local GlowBar: Frame? = nil
+            if BarPos and BarSize then
+                GlowBar = New("Frame", {
+                    AnchorPoint = BarAnchor or Vector2.new(0.5, 0.5),
+                    Position = BarPos,
+                    Size = BarSize,
+                    BackgroundColor3 = "AccentColor",
+                    BackgroundTransparency = 1,
+                    ZIndex = 30,
+                    Parent = Btn,
+                })
+                Create.Corner(GlowBar :: Frame, "full")
+            end
+            table.insert(ResizeHandles, { Btn = Btn, Mode = Mode, Bar = GlowBar })
+            return Btn
+        end
+
+        -- 4 Edges (10px generous hit strips overhanging 4px outside shell, glowing 2px accent strip on hover/drag)
+        MakeEdgeHandle("ResizeRight", "Right", Vector2.new(1, 0), UDim2.new(1, 4, 0, 14), UDim2.new(0, 10, 1, -28), UDim2.new(0.5, 0, 0.5, 0), UDim2.new(0, 2, 0.55, 0))
+        MakeEdgeHandle("ResizeLeft", "Left", Vector2.new(0, 0), UDim2.new(0, -4, 0, 14), UDim2.new(0, 10, 1, -28), UDim2.new(0.5, 0, 0.5, 0), UDim2.new(0, 2, 0.55, 0))
+        MakeEdgeHandle("ResizeBottom", "Bottom", Vector2.new(0, 1), UDim2.new(0, 14, 1, 4), UDim2.new(1, -28, 0, 10), UDim2.new(0.5, 0, 0.5, 0), UDim2.new(0.55, 0, 0, 2))
+        MakeEdgeHandle("ResizeTop", "Top", Vector2.new(0, 0), UDim2.new(0, 14, 0, -4), UDim2.new(1, -28, 0, 8), UDim2.new(0.5, 0, 0.5, 0), UDim2.new(0.55, 0, 0, 2))
+
+        -- 4 Corners (20x20 hit zones; Bottom-Right also shows subtle diagonal resize icon)
+        MakeEdgeHandle("ResizeTopLeft", "TopLeft", Vector2.new(0, 0), UDim2.new(0, -4, 0, -4), UDim2.fromOffset(18, 18))
+        MakeEdgeHandle("ResizeTopRight", "TopRight", Vector2.new(1, 0), UDim2.new(1, 4, 0, -4), UDim2.fromOffset(18, 18))
+        MakeEdgeHandle("ResizeBottomLeft", "BottomLeft", Vector2.new(0, 1), UDim2.new(0, -4, 1, 4), UDim2.fromOffset(20, 20))
+        local ResizeHandle = MakeEdgeHandle("ResizeBottomRight", "BottomRight", Vector2.new(1, 1), UDim2.new(1, 4, 1, 4), UDim2.fromOffset(24, 24))
+        ResizeHandle.ZIndex = 31
+
         local ResizeIcon = Icons.Create("move-diagonal-2", {
             AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.fromScale(0.5, 0.5),
+            Position = UDim2.new(0.5, -2, 0.5, -2),
             Size = UDim2.fromOffset(12, 12),
             ImageColor3 = "MutedColor",
             ImageTransparency = 0.45,
-            ZIndex = 31,
+            ZIndex = 32,
             Parent = ResizeHandle,
         })
         ResizeHandle.MouseEnter:Connect(function()
@@ -13704,40 +13756,6 @@ __MODULES["window/Window"] = function()
         ResizeHandle.MouseLeave:Connect(function()
             Animator.Tween(ResizeIcon, { ImageColor3 = Theme.Get("MutedColor"), ImageTransparency = 0.45 }, "Fast")
         end)
-
-        local RightEdge = New("TextButton", {
-            Name = "ResizeRight",
-            AnchorPoint = Vector2.new(1, 0),
-            Position = UDim2.new(1, 3, 0, 12),
-            Size = UDim2.new(0, 8, 1, -36),
-            BackgroundTransparency = 1,
-            Text = "",
-            Visible = Config.Resizable ~= false,
-            ZIndex = 28,
-            Parent = Root,
-        })
-        local BottomEdge = New("TextButton", {
-            Name = "ResizeBottom",
-            AnchorPoint = Vector2.new(0, 1),
-            Position = UDim2.new(0, 12, 1, 3),
-            Size = UDim2.new(1, -36, 0, 8),
-            BackgroundTransparency = 1,
-            Text = "",
-            Visible = Config.Resizable ~= false,
-            ZIndex = 28,
-            Parent = Root,
-        })
-        local LeftEdge = New("TextButton", {
-            Name = "ResizeLeft",
-            AnchorPoint = Vector2.new(0, 0),
-            Position = UDim2.new(0, -3, 0, 12),
-            Size = UDim2.new(0, 8, 1, -24),
-            BackgroundTransparency = 1,
-            Text = "",
-            Visible = Config.Resizable ~= false,
-            ZIndex = 28,
-            Parent = Root,
-        })
 
         --// Window Object \\--
         local SnapConfig = {
@@ -13897,10 +13915,23 @@ __MODULES["window/Window"] = function()
                     Window.ActiveTab:Resize()
                 end
             end
-            Drag.MakeResizable(Root, ResizeHandle, OnWindowResized, "Corner")
-            Drag.MakeResizable(Root, RightEdge, OnWindowResized, "Right")
-            Drag.MakeResizable(Root, BottomEdge, OnWindowResized, "Bottom")
-            Drag.MakeResizable(Root, LeftEdge, OnWindowResized, "Left")
+            for _, H in ResizeHandles do
+                local IsHover = false
+                local IsDrag = false
+                local function PaintBar()
+                    if H.Bar then
+                        Animator.Tween(H.Bar, {
+                            BackgroundTransparency = if IsDrag then 0.08 elseif IsHover then 0.38 else 1,
+                        }, "Fast")
+                    end
+                end
+                H.Btn.MouseEnter:Connect(function() IsHover = true; PaintBar() end)
+                H.Btn.MouseLeave:Connect(function() IsHover = false; PaintBar() end)
+                Drag.MakeResizable(Root, H.Btn, OnWindowResized, H.Mode, function(Active)
+                    IsDrag = Active
+                    PaintBar()
+                end)
+            end
         end
 
         Cleanup:Connect(UserInputService.InputBegan, function(InputObj: InputObject)

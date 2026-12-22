@@ -351,8 +351,14 @@ function Drag.MakeDraggable(
     end)
 end
 
-function Drag.MakeResizable(Target: GuiObject, Handle: GuiObject, OnResize: (() -> ())?, EdgeMode: ("Corner" | "Right" | "Bottom" | "Left")?)
-    local Mode = EdgeMode or "Corner"
+function Drag.MakeResizable(
+    Target: GuiObject,
+    Handle: GuiObject,
+    OnResize: (() -> ())?,
+    EdgeMode: ("Corner" | "BottomRight" | "BottomLeft" | "TopRight" | "TopLeft" | "Right" | "Bottom" | "Left" | "Top")?,
+    OnStateChange: ((boolean) -> ())?
+)
+    local Mode = if EdgeMode == "Corner" or EdgeMode == nil then "BottomRight" else EdgeMode
     local Dragging = false
     local ActiveInput: InputObject? = nil
     local StartMouse = Vector2.zero
@@ -365,6 +371,7 @@ function Drag.MakeResizable(Target: GuiObject, Handle: GuiObject, OnResize: (() 
         if not Dragging then return end
         Dragging = false
         ActiveInput = nil
+        if OnStateChange then Util.SafeCall(OnStateChange, false) end
         if EndConn then
             EndConn:Disconnect()
             EndConn = nil
@@ -382,6 +389,7 @@ function Drag.MakeResizable(Target: GuiObject, Handle: GuiObject, OnResize: (() 
         StartW = Target.AbsoluteSize.X / Scale
         StartH = Target.AbsoluteSize.Y / Scale
         StartPos = Target.Position
+        if OnStateChange then Util.SafeCall(OnStateChange, true) end
 
         if EndConn then EndConn:Disconnect() end
         EndConn = InputObj.Changed:Connect(function()
@@ -415,20 +423,31 @@ function Drag.MakeResizable(Target: GuiObject, Handle: GuiObject, OnResize: (() 
 
         local NextW = StartW
         local NextH = StartH
+        local OffsetX = 0
+        local OffsetY = 0
 
-        if Mode == "Corner" then
+        local HasRight = Mode == "Right" or Mode == "BottomRight" or Mode == "TopRight"
+        local HasLeft = Mode == "Left" or Mode == "BottomLeft" or Mode == "TopLeft"
+        local HasBottom = Mode == "Bottom" or Mode == "BottomRight" or Mode == "BottomLeft"
+        local HasTop = Mode == "Top" or Mode == "TopRight" or Mode == "TopLeft"
+
+        if HasRight then
             NextW = math.clamp(StartW + Delta.X, Min.X, MaxW)
-            NextH = math.clamp(StartH + Delta.Y, Min.Y, MaxH)
-        elseif Mode == "Right" then
-            NextW = math.clamp(StartW + Delta.X, Min.X, MaxW)
-        elseif Mode == "Bottom" then
-            NextH = math.clamp(StartH + Delta.Y, Min.Y, MaxH)
-        elseif Mode == "Left" then
+        elseif HasLeft then
             NextW = math.clamp(StartW - Delta.X, Min.X, MaxW)
-            local ActualDeltaX = (StartW - NextW) * Scale
-            Target.Position = UDim2.new(StartPos.X.Scale, StartPos.X.Offset + ActualDeltaX, StartPos.Y.Scale, StartPos.Y.Offset)
+            OffsetX = (StartW - NextW) * Scale
         end
 
+        if HasBottom then
+            NextH = math.clamp(StartH + Delta.Y, Min.Y, MaxH)
+        elseif HasTop then
+            NextH = math.clamp(StartH - Delta.Y, Min.Y, MaxH)
+            OffsetY = (StartH - NextH) * Scale
+        end
+
+        if OffsetX ~= 0 or OffsetY ~= 0 then
+            Target.Position = UDim2.new(StartPos.X.Scale, StartPos.X.Offset + OffsetX, StartPos.Y.Scale, StartPos.Y.Offset + OffsetY)
+        end
         Target.Size = UDim2.fromOffset(math.floor(NextW + 0.5), math.floor(NextH + 0.5))
         if OnResize then
             Util.SafeCall(OnResize)
