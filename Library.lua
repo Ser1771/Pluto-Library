@@ -15625,9 +15625,9 @@ __MODULES["features/DraggableLabel"] = function()
         end
         local Cleanup = Maid.new()
 
-        local DefaultW = if Library.IsMobile then 168 else 196
+        local DefaultW = if Library.IsMobile then 216 else 268
         local HeaderH = 26
-        local PadX = 8
+        local PadX = 10
         local PadY = 6
 
         -- Root uses EXPLICIT size (never AutomaticSize) so shadows & resize edges never explode height!
@@ -15752,15 +15752,15 @@ __MODULES["features/DraggableLabel"] = function()
         Create.Padding(Body, 2, PadX, PadY, PadX)
         local BodyList = Create.List(Body, Enum.FillDirection.Vertical, 6)
 
-        -- Optional compact description text
+        -- Optional compact single-line subtitle so card stays a clean horizontal rectangle
         local TextLbl = New("TextLabel", {
-            AutomaticSize = Enum.AutomaticSize.Y,
-            Size = UDim2.fromScale(1, 0),
+            Size = UDim2.new(1, 0, 0, 14),
             Text = Cfg.Text or "",
             FontFace = "FontRegular",
             TextColor3 = "MutedColor",
             TextSize = 10,
-            TextWrapped = true,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            TextWrapped = false,
             TextXAlignment = Enum.TextXAlignment.Left,
             Visible = typeof(Cfg.Text) == "string" and Cfg.Text ~= "",
             LayoutOrder = 0,
