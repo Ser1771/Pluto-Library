@@ -50,13 +50,13 @@ function HUD.CreateSplitCard(Config: {
     Screen.Init()
     local Cleanup = Maid.new()
 
-    local CardW = Config.Width or (if Library.IsMobile then 190 else 214)
-    local HeaderH = 32
+    local CardW = Config.Width or (if Library.IsMobile then 172 else 192)
+    local HeaderH = 28
     local GapY = 3
-    local RowH = 22
-    local RowGap = 3
-    local PadV = 7
-    local IconColW = 32
+    local RowH = 20
+    local RowGap = 2
+    local PadV = 6
+    local IconColW = 28
 
     local Root = New("Frame", {
         Name = Config.Name or ("PlutoHUD_" .. tostring(Config.Title)),
@@ -375,7 +375,7 @@ function Library:CreateWatermark(Config: { Text: string?, Icon: string?, ShowFPS
         AutomaticSize = Enum.AutomaticSize.X,
         BackgroundTransparency = 1,
         Position = Cfg.Position or UDim2.fromOffset(14, SafeTopInset()),
-        Size = UDim2.fromOffset(0, 30),
+        Size = UDim2.fromOffset(0, 26),
         Visible = Cfg.Visible ~= false,
         ZIndex = 14,
         Parent = Library.Layers.Floats,
@@ -388,7 +388,7 @@ function Library:CreateWatermark(Config: { Text: string?, Icon: string?, ShowFPS
             AutomaticSize = Enum.AutomaticSize.X,
             BackgroundColor3 = "PanelColor",
             BackgroundTransparency = "PanelTransparency",
-            Size = UDim2.fromOffset(0, 30),
+            Size = UDim2.fromOffset(0, 26),
             LayoutOrder = Order,
             ZIndex = 15,
             Parent = Root,
@@ -479,8 +479,8 @@ function Library:CreateTargetHUD(Config: { Name: string?, Health: number?, MaxHe
     local Cleanup = Maid.new()
 
     local HasEffects = typeof(Cfg.Effects) == "table" and #Cfg.Effects > 0
-    local RootH = if HasEffects then 74 else 50
-    local RootW = if Library.IsMobile then 204 else 224
+    local RootH = if HasEffects then 66 else 46
+    local RootW = if Library.IsMobile then 184 else 204
 
     local Root = New("Frame", {
         Name = "PlutoTargetHUD",
@@ -648,7 +648,7 @@ function Library:CreateMotionHUD(Config: { Position: UDim2?, Visible: boolean? }
         AnchorPoint = Vector2.new(0, 1),
         BackgroundTransparency = 1,
         Position = Cfg.Position or UDim2.new(0, 14, 1, -18),
-        Size = UDim2.fromOffset(190, 58),
+        Size = UDim2.fromOffset(176, 52),
         Visible = Cfg.Visible ~= false,
         ZIndex = 14,
         Parent = Library.Layers.Floats,
@@ -661,7 +661,7 @@ function Library:CreateMotionHUD(Config: { Position: UDim2?, Visible: boolean? }
             AutomaticSize = Enum.AutomaticSize.X,
             BackgroundColor3 = "PanelColor",
             BackgroundTransparency = "PanelTransparency",
-            Size = UDim2.fromOffset(0, 27),
+            Size = UDim2.fromOffset(0, 24),
             LayoutOrder = Order,
             ZIndex = 15,
             Parent = Root,
