@@ -1,21 +1,23 @@
 --[[
     features/DraggableLabel
     Pluto Multi-Stat Frosted Draggable HUD Card (Library:AddDraggableLabel):
-      - Header with Icon, Title, live Badge pill, and Lock indicator
-      - Wrapping stat chips (AddItem / UpdateItem) + optional body text
-      - Draggable with Descartes guides + resizable corner + SetLocked / SetVisible / ResetSize
+      - Clean separation of Shadow/Card shell and Body layout (fixes Shadow-in-UIListLayout bug!)
+      - Reliable AutomaticSize.XY stat chips (fixes 0px text collapse on PC & Mobile!)
+      - Real Lock support (SetLocked genuinely prevents dragging!) + SetSize / ResetSize / SetVisible
 ]]
 
 local Library = require("core/Context")
+local Services = require("core/Services")
 local Create = require("render/Create")
 local Icons = require("render/Icons")
 local Primitives = require("render/Primitives")
 local Screen = require("render/Screen")
 local Theme = require("theme/Theme")
-local Drag = require("window/Drag")
+local Input = require("core/Input")
 local Maid = require("core/Maid")
 
 local New = Create.New
+local UserInputService = Services.UserInputService
 
 local DraggableLabel = {}
 
@@ -35,34 +37,55 @@ function Library:AddDraggableLabel(Idx: string, Config: {
     local Cfg = Config or {}
     local Cleanup = Maid.new()
 
-    local DefaultWidth = 280
+    local DefaultWidth = if Library.IsMobile then 240 else 280
     local Root = New("Frame", {
         Name = "PlutoHUD_" .. tostring(Idx),
         AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundColor3 = "PanelColor",
-        BackgroundTransparency = "PanelTransparency",
-        Position = Cfg.Position or UDim2.fromOffset(20, 20),
+        BackgroundTransparency = 1,
+        Position = Cfg.Position or UDim2.fromOffset(20, 66),
         Size = Cfg.Size or UDim2.fromOffset(DefaultWidth, 0),
         Visible = Cfg.Visible ~= false,
-        ZIndex = 12,
+        ZIndex = 14,
         Parent = Library.Layers.Floats,
     })
     Screen.AddScale(Root)
-    Create.Corner(Root, 11)
-    Create.Stroke(Root, "OutlineColor", 0.15, 1)
-    Primitives.Shadow(Root, 36, 0.42)
-    Theme.RegisterUIBlur(Root)
-    Create.Padding(Root, 10, 12, 10, 12)
-    Create.List(Root, Enum.FillDirection.Vertical, 7)
 
-    -- Header
-    local Header = New("Frame", {
+    -- Card background (no UIListLayout directly on shadow-hosting frame!)
+    local Card = New("Frame", {
+        Name = "Card",
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundColor3 = "PanelColor",
+        BackgroundTransparency = "PanelTransparency",
+        Size = UDim2.fromScale(1, 0),
+        ZIndex = 15,
+        Parent = Root,
+    })
+    Create.Corner(Card, 11)
+    Primitives.Shadow(if Primitives.HasNativeUIShadow then Card else Root, 28, 0.42)
+    Primitives.Bevel(Card, 0.88)
+    Theme.RegisterUIBlur(Card)
+
+    local Body = New("Frame", {
+        Name = "Body",
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        Size = UDim2.fromScale(1, 0),
+        ZIndex = 16,
+        Parent = Card,
+    })
+    Create.Padding(Body, 10, 12, 11, 12)
+    Create.List(Body, Enum.FillDirection.Vertical, 7)
+
+    -- Header (drag handle)
+    local Header = New("TextButton", {
         Name = "Header",
         BackgroundTransparency = 1,
         Size = UDim2.new(1, 0, 0, 22),
+        Text = "",
+        AutoButtonColor = false,
         LayoutOrder = 0,
-        ZIndex = 13,
-        Parent = Root,
+        ZIndex = 17,
+        Parent = Body,
     })
     Create.List(Header, Enum.FillDirection.Horizontal, 7, { VerticalAlignment = Enum.VerticalAlignment.Center })
 
@@ -71,7 +94,7 @@ function Library:AddDraggableLabel(Idx: string, Config: {
             Size = UDim2.fromOffset(14, 14),
             ImageColor3 = "AccentColor",
             LayoutOrder = 0,
-            ZIndex = 14,
+            ZIndex = 18,
             Parent = Header,
         })
     end
@@ -85,27 +108,34 @@ function Library:AddDraggableLabel(Idx: string, Config: {
         TextTruncate = Enum.TextTruncate.AtEnd,
         TextXAlignment = Enum.TextXAlignment.Left,
         LayoutOrder = 1,
-        ZIndex = 14,
+        ZIndex = 18,
         Parent = Header,
     })
     New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = TitleLbl })
 
-    local BadgeLbl: TextLabel? = nil
     if Cfg.Badge and Cfg.Badge ~= "" then
-        BadgeLbl = New("TextLabel", {
+        local BadgeWrap = New("Frame", {
             AutomaticSize = Enum.AutomaticSize.X,
             BackgroundColor3 = "AccentDim",
             Size = UDim2.fromOffset(0, 18),
+            LayoutOrder = 2,
+            ZIndex = 18,
+            Parent = Header,
+        })
+        Create.Corner(BadgeWrap, 5)
+        Create.Padding(BadgeWrap, 0, 6, 0, 6)
+        Create.List(BadgeWrap, Enum.FillDirection.Horizontal, 0, { HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center })
+        New("TextLabel", {
+            AutomaticSize = Enum.AutomaticSize.XY,
+            Size = UDim2.fromOffset(0, 0),
             Text = Cfg.Badge,
             FontFace = "FontBold",
             TextColor3 = "AccentColor",
             TextSize = 9,
-            LayoutOrder = 2,
-            ZIndex = 14,
-            Parent = Header,
+            TextWrapped = false,
+            ZIndex = 19,
+            Parent = BadgeWrap,
         })
-        Create.Corner(BadgeLbl :: TextLabel, 5)
-        Create.Padding(BadgeLbl :: TextLabel, 0, 6, 0, 6)
     end
 
     local LockIcon = Icons.Create("lock", {
@@ -113,7 +143,7 @@ function Library:AddDraggableLabel(Idx: string, Config: {
         ImageColor3 = "MutedColor",
         Visible = Cfg.Locked == true,
         LayoutOrder = 3,
-        ZIndex = 14,
+        ZIndex = 18,
         Parent = Header,
     })
 
@@ -129,8 +159,8 @@ function Library:AddDraggableLabel(Idx: string, Config: {
         TextXAlignment = Enum.TextXAlignment.Left,
         Visible = typeof(Cfg.Text) == "string" and Cfg.Text ~= "",
         LayoutOrder = 1,
-        ZIndex = 13,
-        Parent = Root,
+        ZIndex = 17,
+        Parent = Body,
     })
 
     -- Wrapping Stat Chips Container
@@ -139,13 +169,38 @@ function Library:AddDraggableLabel(Idx: string, Config: {
         BackgroundTransparency = 1,
         Size = UDim2.fromScale(1, 0),
         LayoutOrder = 2,
-        ZIndex = 13,
-        Parent = Root,
+        ZIndex = 17,
+        Parent = Body,
     })
     Create.List(ChipsWrap, Enum.FillDirection.Horizontal, 6, { Wraps = true })
 
     local Locked = Cfg.Locked == true
     local ItemMap: { [string]: TextLabel } = {}
+
+    -- Lock-aware smooth dragging (PC + Touch)
+    local Dragging = false
+    local ActiveInput: InputObject? = nil
+    local StartMouse = Vector2.zero
+    local StartPos = UDim2.new()
+
+    Cleanup:Give(Header.InputBegan:Connect(function(I: InputObject)
+        if Locked or not Input.IsClick(I) then return end
+        Dragging = true
+        ActiveInput = I
+        StartMouse = Vector2.new(I.Position.X, I.Position.Y)
+        StartPos = Root.Position
+    end))
+    Cleanup:Give(UserInputService.InputChanged:Connect(function(I: InputObject)
+        if not Dragging or Locked or not Input.IsMove(I) then return end
+        local Delta = Vector2.new(I.Position.X, I.Position.Y) - StartMouse
+        Root.Position = UDim2.new(StartPos.X.Scale, StartPos.X.Offset + Delta.X, StartPos.Y.Scale, StartPos.Y.Offset + Delta.Y)
+    end))
+    Cleanup:Give(UserInputService.InputEnded:Connect(function(I: InputObject)
+        if Dragging and (I == ActiveInput or I.UserInputType == Enum.UserInputType.MouseButton1 or I.UserInputType == Enum.UserInputType.Touch) then
+            Dragging = false
+            ActiveInput = nil
+        end
+    end))
 
     local Handle = {
         Frame = Root,
@@ -159,11 +214,10 @@ function Library:AddDraggableLabel(Idx: string, Config: {
             BackgroundColor3 = "MainColor",
             BackgroundTransparency = "ControlTransparency",
             Size = UDim2.fromOffset(0, 24),
-            ZIndex = 14,
+            ZIndex = 18,
             Parent = ChipsWrap,
         })
         Create.Corner(Chip, 6)
-        Create.Stroke(Chip, "OutlineColor", 0.35, 1)
         Create.Padding(Chip, 0, 8, 0, 8)
         Create.List(Chip, Enum.FillDirection.Horizontal, 5, { VerticalAlignment = Enum.VerticalAlignment.Center })
 
@@ -172,32 +226,34 @@ function Library:AddDraggableLabel(Idx: string, Config: {
                 Size = UDim2.fromOffset(12, 12),
                 ImageColor3 = "AccentColor",
                 LayoutOrder = 0,
-                ZIndex = 15,
+                ZIndex = 19,
                 Parent = Chip,
             })
         end
 
         New("TextLabel", {
-            AutomaticSize = Enum.AutomaticSize.X,
-            Size = UDim2.fromScale(0, 1),
+            AutomaticSize = Enum.AutomaticSize.XY,
+            Size = UDim2.fromOffset(0, 0),
             Text = tostring(Item.Key) .. ":",
             FontFace = "FontRegular",
             TextColor3 = "MutedColor",
             TextSize = 11,
+            TextWrapped = false,
             LayoutOrder = 1,
-            ZIndex = 15,
+            ZIndex = 19,
             Parent = Chip,
         })
 
         local ValLbl = New("TextLabel", {
-            AutomaticSize = Enum.AutomaticSize.X,
-            Size = UDim2.fromScale(0, 1),
+            AutomaticSize = Enum.AutomaticSize.XY,
+            Size = UDim2.fromOffset(0, 0),
             Text = tostring(Item.Value or ""),
             FontFace = "FontBold",
             TextColor3 = "FontColor",
             TextSize = 11,
+            TextWrapped = false,
             LayoutOrder = 2,
-            ZIndex = 15,
+            ZIndex = 19,
             Parent = Chip,
         })
         ItemMap[Item.Key] = ValLbl
@@ -218,14 +274,13 @@ function Library:AddDraggableLabel(Idx: string, Config: {
         TextLbl.Visible = Text ~= ""
     end
 
-    function Handle:SetVisible(V: boolean)
-        Root.Visible = V == true
-    end
+    function Handle:SetVisible(V: boolean) Root.Visible = V == true end
 
     function Handle:SetLocked(V: boolean)
         Locked = V == true
         Handle.Locked = Locked
         LockIcon.Visible = Locked
+        if Locked then Dragging = false end
     end
 
     function Handle:SetSize(NewSize: UDim2)
@@ -251,9 +306,7 @@ function Library:AddDraggableLabel(Idx: string, Config: {
         Handle:AddItem(Item)
     end
 
-    Drag.MakeDraggable(Root, Header, true)
     table.insert(Library.DraggableElements, Root)
-
     return Handle
 end
 
