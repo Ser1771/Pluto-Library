@@ -15673,15 +15673,14 @@ __MODULES["features/DraggableLabel"] = function()
         Create.Padding(Header, 0, 8, 0, PadX)
         Create.List(Header, Enum.FillDirection.Horizontal, 6, { VerticalAlignment = Enum.VerticalAlignment.Center })
 
-        if Cfg.Icon then
-            Icons.Create(Cfg.Icon, {
-                Size = UDim2.fromOffset(13, 13),
-                ImageColor3 = "AccentColor",
-                LayoutOrder = 0,
-                ZIndex = 18,
-                Parent = Header,
-            })
-        end
+        local HeaderIcon = Icons.Create(Cfg.Icon, {
+            Size = UDim2.fromOffset(13, 13),
+            ImageColor3 = "AccentColor",
+            Visible = Cfg.Icon ~= nil and Cfg.Icon ~= "",
+            LayoutOrder = 0,
+            ZIndex = 18,
+            Parent = Header,
+        })
 
         local TitleLbl = New("TextLabel", {
             Size = UDim2.new(1, 0, 1, 0),
@@ -15697,30 +15696,29 @@ __MODULES["features/DraggableLabel"] = function()
         })
         New("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = TitleLbl })
 
-        if Cfg.Badge and Cfg.Badge ~= "" then
-            local BadgeWrap = New("Frame", {
-                AutomaticSize = Enum.AutomaticSize.X,
-                BackgroundColor3 = "AccentDim",
-                Size = UDim2.fromOffset(0, 16),
-                LayoutOrder = 2,
-                ZIndex = 18,
-                Parent = Header,
-            })
-            Create.Corner(BadgeWrap, 5)
-            Create.Padding(BadgeWrap, 0, 5, 0, 5)
-            Create.List(BadgeWrap, Enum.FillDirection.Horizontal, 0, { HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center })
-            New("TextLabel", {
-                AutomaticSize = Enum.AutomaticSize.XY,
-                Size = UDim2.fromOffset(0, 0),
-                Text = Cfg.Badge,
-                FontFace = "FontBold",
-                TextColor3 = "AccentColor",
-                TextSize = 9,
-                TextWrapped = false,
-                ZIndex = 19,
-                Parent = BadgeWrap,
-            })
-        end
+        local BadgeWrap = New("Frame", {
+            AutomaticSize = Enum.AutomaticSize.X,
+            BackgroundColor3 = "AccentDim",
+            Size = UDim2.fromOffset(0, 16),
+            Visible = typeof(Cfg.Badge) == "string" and Cfg.Badge ~= "",
+            LayoutOrder = 2,
+            ZIndex = 18,
+            Parent = Header,
+        })
+        Create.Corner(BadgeWrap, 5)
+        Create.Padding(BadgeWrap, 0, 5, 0, 5)
+        Create.List(BadgeWrap, Enum.FillDirection.Horizontal, 0, { HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center })
+        local BadgeLbl = New("TextLabel", {
+            AutomaticSize = Enum.AutomaticSize.XY,
+            Size = UDim2.fromOffset(0, 0),
+            Text = Cfg.Badge or "",
+            FontFace = "FontBold",
+            TextColor3 = "AccentColor",
+            TextSize = 9,
+            TextWrapped = false,
+            ZIndex = 19,
+            Parent = BadgeWrap,
+        })
 
         local LockIcon = Icons.Create("lock", {
             Size = UDim2.fromOffset(11, 11),
@@ -15922,8 +15920,15 @@ __MODULES["features/DraggableLabel"] = function()
             Maid = Cleanup,
         }
 
+        local ItemChips: { [string]: Frame } = {}
+
         -- Compact Stat Chip (20px tall)
         function Handle:AddItem(Item: { Key: string, Value: string, Icon: string? })
+            local Key = tostring(Item.Key)
+            if ItemChips[Key] then
+                Handle:UpdateItem(Key, tostring(Item.Value or ""))
+                return ItemMap[Key]
+            end
             local Chip = New("Frame", {
                 AutomaticSize = Enum.AutomaticSize.X,
                 BackgroundColor3 = "MainColor",
@@ -15949,7 +15954,7 @@ __MODULES["features/DraggableLabel"] = function()
             New("TextLabel", {
                 AutomaticSize = Enum.AutomaticSize.XY,
                 Size = UDim2.fromOffset(0, 0),
-                Text = tostring(Item.Key) .. ":",
+                Text = Key .. ":",
                 FontFace = "FontRegular",
                 TextColor3 = "MutedColor",
                 TextSize = 10,
@@ -15971,24 +15976,84 @@ __MODULES["features/DraggableLabel"] = function()
                 ZIndex = 19,
                 Parent = Chip,
             })
-            ItemMap[Item.Key] = ValLbl
+            ItemMap[Key] = ValLbl
+            ItemChips[Key] = Chip
             task.defer(SyncHeight)
             return ValLbl
         end
 
-        function Handle:UpdateItem(Key: string, Value: string)
-            local Lbl = ItemMap[Key]
+        function Handle:UpdateItem(Key: string, Value: any)
+            local K = tostring(Key)
+            local Lbl = ItemMap[K]
             if Lbl then
                 Lbl.Text = tostring(Value)
             else
-                Handle:AddItem({ Key = Key, Value = tostring(Value) })
+                Handle:AddItem({ Key = K, Value = tostring(Value) })
             end
         end
 
-        function Handle:SetText(Text: string)
-            TextLbl.Text = tostring(Text)
-            TextLbl.Visible = Text ~= ""
+        function Handle:RemoveItem(Key: string)
+            local K = tostring(Key)
+            if ItemChips[K] then
+                ItemChips[K]:Destroy()
+                ItemChips[K] = nil
+            end
+            ItemMap[K] = nil
             task.defer(SyncHeight)
+        end
+
+        function Handle:ClearItems()
+            for _, Chip in ItemChips do
+                Chip:Destroy()
+            end
+            table.clear(ItemChips)
+            table.clear(ItemMap)
+            task.defer(SyncHeight)
+        end
+
+        function Handle:SetItems(Items: { { Key: string, Value: any, Icon: string? } })
+            Handle:ClearItems()
+            for _, Item in (Items or {}) do
+                Handle:AddItem(Item)
+            end
+        end
+
+        function Handle:SetText(Text: any)
+            local Str = if Text ~= nil then tostring(Text) else ""
+            TextLbl.Text = Str
+            TextLbl.Visible = Str ~= ""
+            task.defer(SyncHeight)
+        end
+
+        -- Flexible SetValue:
+        --   HUD:SetValue("FPS", "144")                  -> updates stat chip
+        --   HUD:SetValue({ FPS = "144", Ping = "18ms" }) -> batch-updates chips
+        --   HUD:SetValue("Status: Farming")              -> sets body text
+        function Handle:SetValue(FirstArg: any, SecondArg: any?)
+            if SecondArg ~= nil then
+                Handle:UpdateItem(tostring(FirstArg), SecondArg)
+            elseif typeof(FirstArg) == "table" then
+                for K, V in FirstArg do
+                    Handle:UpdateItem(tostring(K), V)
+                end
+            else
+                Handle:SetText(FirstArg)
+            end
+        end
+
+        function Handle:SetTitle(Title: string)
+            TitleLbl.Text = tostring(Title)
+        end
+
+        function Handle:SetBadge(Text: string?)
+            local Str = if Text ~= nil then tostring(Text) else ""
+            BadgeLbl.Text = Str
+            BadgeWrap.Visible = Str ~= ""
+        end
+
+        function Handle:SetIcon(IconName: any)
+            Icons.Apply(HeaderIcon, IconName)
+            HeaderIcon.Visible = IconName ~= nil and IconName ~= ""
         end
 
         function Handle:SetCollapsed(State: boolean)
