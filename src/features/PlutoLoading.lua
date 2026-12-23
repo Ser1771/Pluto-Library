@@ -105,17 +105,19 @@ function Library:CreateLoading(Config: {
         elseif typeof(Cfg.Icon) == "string" and Cfg.Icon ~= "" then Cfg.Icon
         else "orbit")
 
-    -- Emblem with animated spinning orbital accent ring
+    -- Emblem with animated spinning orbital accent ring (transparent box when custom logo/image is set)
+    local IsCustomLogo = Icons.IsImage(LogoSource) or (typeof(Cfg.Logo) == "string" and Cfg.Logo ~= "") or (typeof(Cfg.Image) == "string" and Cfg.Image ~= "")
     local EmblemWrap = New("Frame", {
         BackgroundColor3 = "AccentDim",
-        Size = UDim2.fromOffset(42, 42),
+        BackgroundTransparency = if IsCustomLogo then 1 else 0,
+        Size = UDim2.fromOffset(44, 44),
         ZIndex = 257,
         Parent = TopRow,
     })
     Create.Corner(EmblemWrap, 11)
     local RingStroke = New("UIStroke", {
         Color = "AccentColor",
-        Transparency = 0.18,
+        Transparency = if IsCustomLogo then 1 else 0.18,
         Thickness = 1.6,
         Parent = EmblemWrap,
     })
@@ -131,7 +133,8 @@ function Library:CreateLoading(Config: {
     Icons.Create(LogoSource, {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(22, 22),
+        Size = UDim2.fromOffset(if IsCustomLogo then 38 else 24, if IsCustomLogo then 38 else 24),
+        ScaleType = Enum.ScaleType.Fit,
         ImageColor3 = if Icons.IsImage(LogoSource) then Color3.new(1, 1, 1) else "AccentColor",
         ZIndex = 258,
         Parent = EmblemWrap,

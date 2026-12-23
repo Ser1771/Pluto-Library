@@ -13241,19 +13241,22 @@ __MODULES["window/Window"] = function()
         })
         Create.List(BrandRow, Enum.FillDirection.Horizontal, 9, { VerticalAlignment = Enum.VerticalAlignment.Center })
 
+        local HasCustomIcon = (WindowInfo ~= nil and WindowInfo.Icon ~= nil and WindowInfo.Icon ~= "") or Icons.IsImage(Config.Icon)
+        local IsImageIcon = Icons.IsImage(Config.Icon)
         local LogoBox = New("Frame", {
             BackgroundColor3 = "AccentDim",
-            Size = UDim2.fromOffset(28, 28),
+            BackgroundTransparency = if HasCustomIcon then 1 else 0,
+            Size = UDim2.fromOffset(34, 34),
             ZIndex = 7,
             Parent = BrandRow,
         })
         Create.Corner(LogoBox, 8)
-        Create.Stroke(LogoBox, "AccentColor", 0.55, 1)
         Icons.Create(Config.Icon or "orbit", {
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromOffset(16, 16),
-            ImageColor3 = "AccentColor",
+            Size = UDim2.fromOffset(if HasCustomIcon then 32 else 22, if HasCustomIcon then 32 else 22),
+            ScaleType = Enum.ScaleType.Fit,
+            ImageColor3 = if IsImageIcon then Color3.new(1, 1, 1) else "AccentColor",
             ZIndex = 8,
             Parent = LogoBox,
         })
@@ -15422,17 +15425,19 @@ __MODULES["features/PlutoLoading"] = function()
             elseif typeof(Cfg.Icon) == "string" and Cfg.Icon ~= "" then Cfg.Icon
             else "orbit")
 
-        -- Emblem with animated spinning orbital accent ring
+        -- Emblem with animated spinning orbital accent ring (transparent box when custom logo/image is set)
+        local IsCustomLogo = Icons.IsImage(LogoSource) or (typeof(Cfg.Logo) == "string" and Cfg.Logo ~= "") or (typeof(Cfg.Image) == "string" and Cfg.Image ~= "")
         local EmblemWrap = New("Frame", {
             BackgroundColor3 = "AccentDim",
-            Size = UDim2.fromOffset(42, 42),
+            BackgroundTransparency = if IsCustomLogo then 1 else 0,
+            Size = UDim2.fromOffset(44, 44),
             ZIndex = 257,
             Parent = TopRow,
         })
         Create.Corner(EmblemWrap, 11)
         local RingStroke = New("UIStroke", {
             Color = "AccentColor",
-            Transparency = 0.18,
+            Transparency = if IsCustomLogo then 1 else 0.18,
             Thickness = 1.6,
             Parent = EmblemWrap,
         })
@@ -15448,7 +15453,8 @@ __MODULES["features/PlutoLoading"] = function()
         Icons.Create(LogoSource, {
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromOffset(22, 22),
+            Size = UDim2.fromOffset(if IsCustomLogo then 38 else 24, if IsCustomLogo then 38 else 24),
+            ScaleType = Enum.ScaleType.Fit,
             ImageColor3 = if Icons.IsImage(LogoSource) then Color3.new(1, 1, 1) else "AccentColor",
             ZIndex = 258,
             Parent = EmblemWrap,
@@ -16471,11 +16477,15 @@ __MODULES["features/MobileToggle"] = function()
 
         local AccentRing = Create.Stroke(Orb, "AccentColor", 0.35, 1.5)
 
-        local IconImg = Icons.Create(Opts.Icon or "sparkles", {
+        local OrbIconSource = Opts.Icon or "sparkles"
+        local IsCustomImg = Icons.IsImage(OrbIconSource)
+
+        local IconImg = Icons.Create(OrbIconSource, {
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromOffset(math.floor(Size * 0.48), math.floor(Size * 0.48)),
-            ImageColor3 = "AccentColor",
+            Size = UDim2.fromOffset(math.floor(Size * (if IsCustomImg then 0.72 else 0.56)), math.floor(Size * (if IsCustomImg then 0.72 else 0.56))),
+            ScaleType = Enum.ScaleType.Fit,
+            ImageColor3 = if IsCustomImg then Color3.new(1, 1, 1) else "AccentColor",
             ZIndex = 22,
             Parent = Orb,
         })
@@ -16530,13 +16540,10 @@ __MODULES["features/MobileToggle"] = function()
             Animator.Tween(StatusDot, {
                 BackgroundColor3 = if Open then Color3.fromRGB(74, 222, 128) else Color3.fromRGB(160, 160, 172),
             }, "Fast")
-            Animator.Tween(AccentRing, {
-                Color = if Open then Theme.Get("AccentColor") else Theme.Get("OutlineColor"),
-                Transparency = if Open then 0.25 else 0.65,
-            }, "Fast")
+            AccentRing.Transparency = if Library.HoverOutline then (if Open then 0.35 else 0.75) else 1
             Animator.Tween(IconImg, {
-                ImageColor3 = if Open then Theme.Get("AccentColor") else Theme.Get("FontColor"),
-                ImageTransparency = if Open then 0 else 0.3,
+                ImageColor3 = if IsCustomImg then Color3.new(1, 1, 1) elseif Open then Theme.Get("AccentColor") else Theme.Get("FontColor"),
+                ImageTransparency = if Open then 0 else 0.25,
             }, "Fast")
             local _ = Rim
         end

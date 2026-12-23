@@ -176,19 +176,22 @@ function Library:CreateWindow(WindowInfo: { [string]: any }?)
     })
     Create.List(BrandRow, Enum.FillDirection.Horizontal, 9, { VerticalAlignment = Enum.VerticalAlignment.Center })
 
+    local HasCustomIcon = (WindowInfo ~= nil and WindowInfo.Icon ~= nil and WindowInfo.Icon ~= "") or Icons.IsImage(Config.Icon)
+    local IsImageIcon = Icons.IsImage(Config.Icon)
     local LogoBox = New("Frame", {
         BackgroundColor3 = "AccentDim",
-        Size = UDim2.fromOffset(28, 28),
+        BackgroundTransparency = if HasCustomIcon then 1 else 0,
+        Size = UDim2.fromOffset(34, 34),
         ZIndex = 7,
         Parent = BrandRow,
     })
     Create.Corner(LogoBox, 8)
-    Create.Stroke(LogoBox, "AccentColor", 0.55, 1)
     Icons.Create(Config.Icon or "orbit", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(16, 16),
-        ImageColor3 = "AccentColor",
+        Size = UDim2.fromOffset(if HasCustomIcon then 32 else 22, if HasCustomIcon then 32 else 22),
+        ScaleType = Enum.ScaleType.Fit,
+        ImageColor3 = if IsImageIcon then Color3.new(1, 1, 1) else "AccentColor",
         ZIndex = 8,
         Parent = LogoBox,
     })

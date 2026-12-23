@@ -65,11 +65,15 @@ function MobileToggle.Create(Window: any, Options: { [string]: any }?)
 
     local AccentRing = Create.Stroke(Orb, "AccentColor", 0.35, 1.5)
 
-    local IconImg = Icons.Create(Opts.Icon or "sparkles", {
+    local OrbIconSource = Opts.Icon or "sparkles"
+    local IsCustomImg = Icons.IsImage(OrbIconSource)
+
+    local IconImg = Icons.Create(OrbIconSource, {
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(math.floor(Size * 0.48), math.floor(Size * 0.48)),
-        ImageColor3 = "AccentColor",
+        Size = UDim2.fromOffset(math.floor(Size * (if IsCustomImg then 0.72 else 0.56)), math.floor(Size * (if IsCustomImg then 0.72 else 0.56))),
+        ScaleType = Enum.ScaleType.Fit,
+        ImageColor3 = if IsCustomImg then Color3.new(1, 1, 1) else "AccentColor",
         ZIndex = 22,
         Parent = Orb,
     })
@@ -124,13 +128,10 @@ function MobileToggle.Create(Window: any, Options: { [string]: any }?)
         Animator.Tween(StatusDot, {
             BackgroundColor3 = if Open then Color3.fromRGB(74, 222, 128) else Color3.fromRGB(160, 160, 172),
         }, "Fast")
-        Animator.Tween(AccentRing, {
-            Color = if Open then Theme.Get("AccentColor") else Theme.Get("OutlineColor"),
-            Transparency = if Open then 0.25 else 0.65,
-        }, "Fast")
+        AccentRing.Transparency = if Library.HoverOutline then (if Open then 0.35 else 0.75) else 1
         Animator.Tween(IconImg, {
-            ImageColor3 = if Open then Theme.Get("AccentColor") else Theme.Get("FontColor"),
-            ImageTransparency = if Open then 0 else 0.3,
+            ImageColor3 = if IsCustomImg then Color3.new(1, 1, 1) elseif Open then Theme.Get("AccentColor") else Theme.Get("FontColor"),
+            ImageTransparency = if Open then 0 else 0.25,
         }, "Fast")
         local _ = Rim
     end
