@@ -24,11 +24,14 @@ local RunService = Services.RunService
 local PlutoLoading = {}
 
 function Library:CreateLoading(Config: {
+    Style: ("Card" | "Pop" | "CenterPop" | "Doodle" | "Minimal")?,
     Title: string?,
     Subtitle: string?,
+    Text: string?,
     Logo: string?,
     Icon: string?,
     Image: string?,
+    IconSize: number?,
     Blur: boolean?,
     BlurStrength: string?,
     Duration: number?,
@@ -38,6 +41,171 @@ function Library:CreateLoading(Config: {
     Screen.Init()
     local Cfg = Config or {}
 
+    local LogoSource = (if typeof(Cfg.Logo) == "string" and Cfg.Logo ~= "" then Cfg.Logo
+        elseif typeof(Cfg.Image) == "string" and Cfg.Image ~= "" then Cfg.Image
+        elseif typeof(Cfg.Icon) == "string" and Cfg.Icon ~= "" then Cfg.Icon
+        else "orbit")
+
+    local StyleKey = string.lower(tostring(Cfg.Style or "card"))
+    local IsPopStyle = StyleKey == "pop" or StyleKey == "centerpop" or StyleKey == "center" or StyleKey == "doodle" or StyleKey == "minimal"
+
+    --// VARIANT B: Mid-Screen Doodle Pop-In / Pop-Out Loading \\--
+    if IsPopStyle then
+        local IconSz = tonumber(Cfg.IconSize) or 78
+
+        local Scrim = New("Frame", {
+            Name = "PlutoPopLoading",
+            BackgroundColor3 = Color3.fromRGB(6, 7, 10),
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 1),
+            ZIndex = 250,
+            Parent = Library.Layers.Dialogs,
+        })
+        if Cfg.Blur == true then
+            Create.Blur(Scrim, { Enabled = true, Strength = Cfg.BlurStrength or "Medium", Transparency = 0 })
+        end
+
+        local Center = New("Frame", {
+            Name = "DoodleCenter",
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundTransparency = 1,
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromOffset(220, IconSz + 52),
+            ZIndex = 251,
+            Parent = Scrim,
+        })
+        local PopScale = New("UIScale", { Scale = 0.01, Parent = Center })
+
+        -- Floating unboxed icon with playful doodle pop & wobble
+        local IconHolder = New("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0),
+            BackgroundTransparency = 1,
+            Position = UDim2.new(0.5, 0, 0, 0),
+            Size = UDim2.fromOffset(IconSz, IconSz),
+            Rotation = -14,
+            ZIndex = 252,
+            Parent = Center,
+        })
+        local IconScale = New("UIScale", { Scale = 1, Parent = IconHolder })
+
+        Icons.Create(LogoSource, {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromScale(1, 1),
+            ScaleType = Enum.ScaleType.Fit,
+            ImageColor3 = if Icons.IsImage(LogoSource) then Color3.new(1, 1, 1) else "AccentColor",
+            ZIndex = 253,
+            Parent = IconHolder,
+        })
+
+        -- Subtle loading label underneath
+        local BaseText = tostring(Cfg.Text or Cfg.Subtitle or "Loading")
+        local StatusLbl = New("TextLabel", {
+            AnchorPoint = Vector2.new(0.5, 0),
+            Position = UDim2.new(0.5, 0, 0, IconSz + 10),
+            Size = UDim2.new(1, 0, 0, 20),
+            Text = BaseText .. "...",
+            FontFace = "FontSemi",
+            TextColor3 = "FontColor",
+            TextTransparency = 0.1,
+            TextSize = 13,
+            TextXAlignment = Enum.TextXAlignment.Center,
+            ZIndex = 253,
+            Parent = Center,
+        })
+
+        -- Slim glowing accent underline bar underneath "Loading..."
+        local MiniTrack = New("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0),
+            Position = UDim2.new(0.5, 0, 0, IconSz + 36),
+            BackgroundColor3 = "PanelColor",
+            BackgroundTransparency = 0.3,
+            Size = UDim2.fromOffset(96, 4),
+            ClipsDescendants = true,
+            ZIndex = 252,
+            Parent = Center,
+        })
+        Create.Corner(MiniTrack, "full")
+        local MiniFill = New("Frame", {
+            BackgroundColor3 = "AccentColor",
+            Size = UDim2.fromScale(0, 1),
+            ZIndex = 253,
+            Parent = MiniTrack,
+        })
+        Create.Corner(MiniFill, "full")
+
+        -- Bouncy doodle idle wobble + breathing loop
+        local StartT = os.clock()
+        local WobbleConn = RunService.RenderStepped:Connect(function()
+            local Elapsed = os.clock() - StartT
+            if Elapsed > 0.32 then
+                IconHolder.Rotation = math.sin(Elapsed * 4.8) * 6.5
+                IconScale.Scale = 1 + math.sin(Elapsed * 6.4) * 0.055
+            end
+        end)
+
+        local Handle = { Frame = Scrim, Destroyed = false }
+        function Handle:Destroy()
+            if Handle.Destroyed then return end
+            Handle.Destroyed = true
+            if WobbleConn then WobbleConn:Disconnect() end
+            if Scrim and Scrim.Parent then Scrim:Destroy() end
+        end
+
+        -- Juicy doodle pop-in!
+        Animator.Tween(Scrim, { BackgroundTransparency = if Cfg.Blur == true then 0.55 else 0.72 }, "Fast")
+        Animator.Tween(PopScale, { Scale = Library.DPIScale }, "Spring")
+        Animator.Tween(IconHolder, { Rotation = 0 }, "Spring")
+
+        local Duration = math.max(0.5, tonumber(Cfg.Duration) or 1.8)
+        local Steps = if typeof(Cfg.Steps) == "table" and #Cfg.Steps > 0 then Cfg.Steps else nil
+
+        task.spawn(function()
+            if Steps then
+                local PerStep = Duration / #Steps
+                for i, StepText in Steps do
+                    if Handle.Destroyed or Library.Unloaded then return end
+                    StatusLbl.Text = tostring(StepText)
+                    Animator.Tween(MiniFill, { Size = UDim2.fromScale(i / #Steps, 1) }, "Bounce")
+                    task.wait(PerStep)
+                end
+            else
+                local Ticks = math.max(4, math.floor(Duration / 0.28))
+                local PerTick = Duration / Ticks
+                for i = 1, Ticks do
+                    if Handle.Destroyed or Library.Unloaded then return end
+                    local Dots = string.rep(".", ((i - 1) % 3) + 1)
+                    StatusLbl.Text = BaseText .. Dots
+                    Animator.Tween(MiniFill, { Size = UDim2.fromScale(i / Ticks, 1) }, "Normal")
+                    task.wait(PerTick)
+                end
+            end
+
+            if Handle.Destroyed or Library.Unloaded then return end
+            if WobbleConn then WobbleConn:Disconnect(); WobbleConn = nil end
+
+            -- Playful pop-out anticipation -> shrink away
+            local Bump = Animator.Tween(PopScale, { Scale = Library.DPIScale * 1.14 }, "Fast")
+            Animator.Tween(IconHolder, { Rotation = 10 }, "Fast")
+            if Bump then Bump.Completed:Wait() end
+
+            if Handle.Destroyed or Library.Unloaded then return end
+            Animator.Tween(Scrim, { BackgroundTransparency = 1 }, "Fast")
+            Animator.Tween(StatusLbl, { TextTransparency = 1 }, "Fast")
+            local Out = Animator.Tween(PopScale, { Scale = 0.01 }, "Fast")
+            Animator.Tween(IconHolder, { Rotation = -16 }, "Fast")
+            if Out then Out.Completed:Wait() end
+
+            Handle:Destroy()
+            if Cfg.OnComplete then
+                Util.SafeCall(Cfg.OnComplete)
+            end
+        end)
+
+        return Handle
+    end
+
+    --// VARIANT A (Default): Top-Slide Frosted Card \\--
     local Wrapper = New("Frame", {
         Name = "PlutoLoadingWrapper",
         AnchorPoint = Vector2.new(0.5, 0),
@@ -99,11 +267,6 @@ function Library:CreateLoading(Config: {
         Parent = Content,
     })
     Create.List(TopRow, Enum.FillDirection.Horizontal, 13, { VerticalAlignment = Enum.VerticalAlignment.Center })
-
-    local LogoSource = (if typeof(Cfg.Logo) == "string" and Cfg.Logo ~= "" then Cfg.Logo
-        elseif typeof(Cfg.Image) == "string" and Cfg.Image ~= "" then Cfg.Image
-        elseif typeof(Cfg.Icon) == "string" and Cfg.Icon ~= "" then Cfg.Icon
-        else "orbit")
 
     -- Emblem with animated spinning orbital accent ring (transparent box when custom logo/image is set)
     local IsCustomLogo = Icons.IsImage(LogoSource) or (typeof(Cfg.Logo) == "string" and Cfg.Logo ~= "") or (typeof(Cfg.Image) == "string" and Cfg.Image ~= "")
