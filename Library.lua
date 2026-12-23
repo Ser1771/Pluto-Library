@@ -1922,6 +1922,25 @@ __MODULES["render/Screen"] = function()
                 table.remove(Library.Scales, Index)
             end
         end
+
+        -- Reflow all Groupboxes & ModuleCards once Roblox applies the new UIScale
+        local function ReflowAll()
+            if Library.Unloaded then return end
+            for _, Win in Library.Windows do
+                if Win._Tabs then
+                    for _, Tab in Win._Tabs do
+                        if not Tab.Destroyed and Tab.Resize then Tab:Resize() end
+                        if Tab.SubTabs then
+                            for _, Sub in Tab.SubTabs do
+                                if not Sub.Destroyed and Sub.Resize then Sub:Resize() end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        task.defer(ReflowAll)
+        task.delay(0.05, ReflowAll)
     end
     Screen.SetDPIScale = function(Value: any)
         Library:SetDPIScale(Value)
@@ -10399,8 +10418,9 @@ __MODULES["containers/Groupbox"] = function()
                 Body.AutomaticCanvasSize = Enum.AutomaticSize.None
                 Body.ScrollingEnabled = false
                 Body.ScrollBarThickness = 0
-                local ContentH = BodyList.AbsoluteContentSize.Y
-                local TargetH = if ContentH > 0 then (ContentH + 22) else 0
+                local Scale = math.max(0.25, Library.DPIScale)
+                local ContentH = BodyList.AbsoluteContentSize.Y / Scale
+                local TargetH = if ContentH > 0 then math.ceil(ContentH + 22) else 0
                 Body.Size = UDim2.new(1, 0, 0, TargetH)
             end
             if Box._ParentGroupbox and Box._ParentGroupbox.Resize then
@@ -11185,8 +11205,9 @@ __MODULES["containers/ModuleCard"] = function()
             Divider.Visible = ShowDrawer
             Drawer.Visible = ShowDrawer
             if ShowDrawer then
-                local H = DrawerList.AbsoluteContentSize.Y
-                Drawer.Size = UDim2.new(1, 0, 0, if H > 0 then (H + 20) else 0)
+                local Scale = math.max(0.25, Library.DPIScale)
+                local H = DrawerList.AbsoluteContentSize.Y / Scale
+                Drawer.Size = UDim2.new(1, 0, 0, if H > 0 then math.ceil(H + 20) else 0)
             else
                 Drawer.Size = UDim2.new(1, 0, 0, 0)
             end

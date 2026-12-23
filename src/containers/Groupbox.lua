@@ -239,8 +239,9 @@ function Groupbox.Create(Tab: any, ParentColumn: GuiObject, Info: { [string]: an
             Body.AutomaticCanvasSize = Enum.AutomaticSize.None
             Body.ScrollingEnabled = false
             Body.ScrollBarThickness = 0
-            local ContentH = BodyList.AbsoluteContentSize.Y
-            local TargetH = if ContentH > 0 then (ContentH + 22) else 0
+            local Scale = math.max(0.25, Library.DPIScale)
+            local ContentH = BodyList.AbsoluteContentSize.Y / Scale
+            local TargetH = if ContentH > 0 then math.ceil(ContentH + 22) else 0
             Body.Size = UDim2.new(1, 0, 0, TargetH)
         end
         if Box._ParentGroupbox and Box._ParentGroupbox.Resize then

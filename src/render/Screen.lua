@@ -149,6 +149,25 @@ function Library:SetDPIScale(Value: any)
             table.remove(Library.Scales, Index)
         end
     end
+
+    -- Reflow all Groupboxes & ModuleCards once Roblox applies the new UIScale
+    local function ReflowAll()
+        if Library.Unloaded then return end
+        for _, Win in Library.Windows do
+            if Win._Tabs then
+                for _, Tab in Win._Tabs do
+                    if not Tab.Destroyed and Tab.Resize then Tab:Resize() end
+                    if Tab.SubTabs then
+                        for _, Sub in Tab.SubTabs do
+                            if not Sub.Destroyed and Sub.Resize then Sub:Resize() end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    task.defer(ReflowAll)
+    task.delay(0.05, ReflowAll)
 end
 Screen.SetDPIScale = function(Value: any)
     Library:SetDPIScale(Value)

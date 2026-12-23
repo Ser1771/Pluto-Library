@@ -240,8 +240,9 @@ function ModuleCard.Create(Tab: any, ParentCol: GuiObject, Idx: any, Info: { [st
         Divider.Visible = ShowDrawer
         Drawer.Visible = ShowDrawer
         if ShowDrawer then
-            local H = DrawerList.AbsoluteContentSize.Y
-            Drawer.Size = UDim2.new(1, 0, 0, if H > 0 then (H + 20) else 0)
+            local Scale = math.max(0.25, Library.DPIScale)
+            local H = DrawerList.AbsoluteContentSize.Y / Scale
+            Drawer.Size = UDim2.new(1, 0, 0, if H > 0 then math.ceil(H + 20) else 0)
         else
             Drawer.Size = UDim2.new(1, 0, 0, 0)
         end
