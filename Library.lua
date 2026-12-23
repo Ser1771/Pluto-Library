@@ -15609,27 +15609,26 @@ __MODULES["features/DraggableLabel"] = function()
 
     local DraggableLabel = {}
 
-    function Library:AddDraggableLabel(Idx: string, Config: {
-        Title: string?,
-        Badge: string?,
-        Icon: string?,
-        Text: string?,
-        Position: UDim2?,
-        Size: UDim2?,
-        Visible: boolean?,
-        Locked: boolean?,
-        Collapsed: boolean?,
-        Resizable: boolean?,
-        Items: { { Key: string, Value: string, Icon: string? } }?,
-    }?)
+    function Library:AddDraggableLabel(First: any, Second: any?)
         Screen.Init()
-        local Cfg = Config or {}
+        local Idx: string
+        local Cfg: { [string]: any }
+        if typeof(First) == "table" then
+            Cfg = First
+            Idx = tostring(First.Title or "HUD")
+        elseif typeof(Second) == "table" then
+            Idx = tostring(First or "HUD")
+            Cfg = Second
+        else
+            Idx = tostring(First or "HUD")
+            Cfg = { Title = Idx, Icon = Second }
+        end
         local Cleanup = Maid.new()
 
-        local DefaultW = if Library.IsMobile then 188 else 224
-        local HeaderH = 30
-        local PadX = 10
-        local PadY = 8
+        local DefaultW = if Library.IsMobile then 168 else 196
+        local HeaderH = 26
+        local PadX = 8
+        local PadY = 6
 
         -- Root uses EXPLICIT size (never AutomaticSize) so shadows & resize edges never explode height!
         local Root = New("Frame", {
@@ -15920,17 +15919,18 @@ __MODULES["features/DraggableLabel"] = function()
             Maid = Cleanup,
         }
 
+        -- Compact Stat Chip (20px tall)
         function Handle:AddItem(Item: { Key: string, Value: string, Icon: string? })
             local Chip = New("Frame", {
                 AutomaticSize = Enum.AutomaticSize.X,
                 BackgroundColor3 = "MainColor",
                 BackgroundTransparency = "ControlTransparency",
-                Size = UDim2.fromOffset(0, 22),
+                Size = UDim2.fromOffset(0, 20),
                 ZIndex = 18,
                 Parent = ChipsWrap,
             })
-            Create.Corner(Chip, 6)
-            Create.Padding(Chip, 0, 7, 0, 7)
+            Create.Corner(Chip, 5)
+            Create.Padding(Chip, 0, 6, 0, 6)
             Create.List(Chip, Enum.FillDirection.Horizontal, 4, { VerticalAlignment = Enum.VerticalAlignment.Center })
 
             if Item.Icon then
@@ -16086,89 +16086,7 @@ __MODULES["features/Floats"] = function()
 
     local Floats = {}
 
-    function Library:AddDraggableLabel(...: any)
-        Screen.Init()
-        local First = select(1, ...)
-        local Text, Icon, IconPos
-        if typeof(First) == "table" then
-            Text = First.Text or ""
-            Icon = First.Icon
-            IconPos = string.lower(tostring(First.IconPosition or "left"))
-        else
-            Text = tostring(First or "")
-            Icon = select(2, ...)
-            IconPos = string.lower(tostring(select(3, ...) or "left"))
-        end
-
-        local Cleanup = Maid.new()
-
-        local Card = Primitives.Glass({
-            Name = "DraggableLabel",
-            AutomaticSize = Enum.AutomaticSize.XY,
-            BackgroundColor3 = "PanelColor",
-            BackgroundTransparency = 0.12,
-            Size = UDim2.fromOffset(0, 0),
-            ZIndex = 3,
-            Parent = Library.Layers.Floats,
-        }, Primitives.Radius.Card)
-        local Scale = Screen.AddScale(Card)
-        Create.Padding(Card, 8, 14, 8, 14)
-        Create.List(Card, Enum.FillDirection.Horizontal, 8, { VerticalAlignment = Enum.VerticalAlignment.Center })
-
-        local IconImg = Icons.Create(Icon, {
-            Size = UDim2.fromOffset(16, 16),
-            Visible = Icon ~= nil and Icon ~= "",
-            LayoutOrder = if IconPos == "right" then 2 else 0,
-            ZIndex = 4,
-            Parent = Card,
-        })
-
-        local Label = New("TextLabel", {
-            AutomaticSize = Enum.AutomaticSize.XY,
-            Size = UDim2.fromOffset(0, 0),
-            Text = Text,
-            FontFace = "FontMedium",
-            TextSize = 13,
-            LayoutOrder = 1,
-            ZIndex = 4,
-            Parent = Card,
-        })
-
-        Drag.MakeDraggable(Card, Card, true)
-        table.insert(Library.DraggableElements, Card)
-        Drag.PlaceNonOverlapping(Card)
-
-        local Obj = { Label = Card, Destroyed = false, Maid = Cleanup }
-
-        function Obj:SetText(NewText: string)
-            Label.Text = tostring(NewText)
-        end
-
-        function Obj:SetIcon(NewIcon: any)
-            Icons.Apply(IconImg, NewIcon)
-            IconImg.Visible = NewIcon ~= nil and NewIcon ~= ""
-        end
-
-        function Obj:SetIconPosition(Pos: string)
-            IconImg.LayoutOrder = if string.lower(Pos) == "right" then 2 else 0
-        end
-
-        function Obj:SetVisible(Visible: boolean)
-            Card.Visible = Visible == true
-        end
-
-        function Obj:Destroy()
-            if Obj.Destroyed then return end
-            Obj.Destroyed = true
-            Cleanup:Clean()
-            Screen.RemoveScale(Scale)
-            local Idx = table.find(Library.DraggableElements, Card)
-            if Idx then table.remove(Library.DraggableElements, Idx) end
-            Card:Destroy()
-        end
-
-        return Obj
-    end
+    -- NOTE: Library:AddDraggableLabel is implemented in features/DraggableLabel.lua
 
     function Library:AddDraggableButton(...: any)
         Screen.Init()
