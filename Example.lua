@@ -376,11 +376,10 @@ Col3:AddButton({
 
 --// 5. Full Overlay HUD Suite Tab \\--
 local SessionHUD = Library:AddDraggableLabel("SessionStats", {
-    Title = "Pluto Monitor",
+    Title = "Pluto",
     Badge = "LIVE",
-    Icon = "sparkles",
-    Text = "Multi-stat frosted draggable HUD with Descartes guides.",
-    Position = UDim2.fromOffset(20, 72),
+    Icon = "orbit",
+    Position = UDim2.fromOffset(14, 48),
     Visible = false,
     Items = {
         { Key = "FPS", Value = "60", Icon = "rocket" },

@@ -15625,17 +15625,20 @@ __MODULES["features/DraggableLabel"] = function()
         end
         local Cleanup = Maid.new()
 
-        local DefaultW = if Library.IsMobile then 216 else 268
-        local HeaderH = 26
-        local PadX = 10
-        local PadY = 6
+        local OkInset, TL = pcall(Services.GuiService.GetGuiInset, Services.GuiService)
+        local TopY = if OkInset and typeof(TL) == "Vector2" then math.max(10, TL.Y + 6) else (if Library.IsMobile then 42 else 12)
 
-        -- Root uses EXPLICIT size (never AutomaticSize) so shadows & resize edges never explode height!
+        local DefaultW = if Library.IsMobile then 166 else 196
+        local HeaderH = 22
+        local PadX = 8
+        local PadY = 5
+
+        -- Small compact rectangle in the top-left corner
         local Root = New("Frame", {
             Name = "PlutoHUD_" .. tostring(Idx),
             BackgroundTransparency = 1,
-            Position = Cfg.Position or UDim2.fromOffset(18, 66),
-            Size = Cfg.Size or UDim2.fromOffset(DefaultW, HeaderH + 36),
+            Position = Cfg.Position or UDim2.fromOffset(14, TopY),
+            Size = Cfg.Size or UDim2.fromOffset(DefaultW, HeaderH + 26),
             Visible = Cfg.Visible ~= false,
             ZIndex = 14,
             Parent = Library.Layers.Floats,
@@ -15651,7 +15654,7 @@ __MODULES["features/DraggableLabel"] = function()
             ZIndex = 15,
             Parent = Root,
         })
-        Create.Corner(Card, 10)
+        Create.Corner(Card, 8)
         Primitives.Shadow(if Primitives.HasNativeUIShadow then Card else Root, 22, 0.44)
         Primitives.Bevel(Card, 0.88)
         Theme.RegisterUIBlur(Card)
@@ -15749,8 +15752,8 @@ __MODULES["features/DraggableLabel"] = function()
             ZIndex = 16,
             Parent = Card,
         })
-        Create.Padding(Body, 2, PadX, PadY, PadX)
-        local BodyList = Create.List(Body, Enum.FillDirection.Vertical, 6)
+        Create.Padding(Body, 1, PadX, PadY, PadX)
+        local BodyList = Create.List(Body, Enum.FillDirection.Vertical, 4)
 
         -- Optional compact single-line subtitle so card stays a clean horizontal rectangle
         local TextLbl = New("TextLabel", {
@@ -15797,8 +15800,8 @@ __MODULES["features/DraggableLabel"] = function()
             end
             local Scale = math.max(0.25, Library.DPIScale)
             local ContentH = BodyList.AbsoluteContentSize.Y / Scale
-            local TargetH = HeaderH + math.ceil(ContentH) + PadY + 4
-            Root.Size = UDim2.fromOffset(Root.Size.X.Offset, math.max(HeaderH + 26, TargetH))
+            local TargetH = HeaderH + math.ceil(ContentH) + PadY + 2
+            Root.Size = UDim2.fromOffset(Root.Size.X.Offset, math.max(HeaderH + 22, TargetH))
         end
 
         Cleanup:Give(BodyList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
