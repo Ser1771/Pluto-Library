@@ -136,6 +136,8 @@ __MODULES["core/Context"] = function()
         MinSize = Vector2.new(320, 220),
         CornerRadius = 12,
         GlowEnabled = true,
+        LiquidGlass = true,
+        _Rims = {},
         HoverOutline = false,
 
         Animations = {
@@ -769,10 +771,8 @@ __MODULES["theme/Theme"] = function()
 
     function Theme.Refresh()
         for Instance, Properties in Library.Registry do
-            if not Instance or not Instance.Parent then
-                Library.Registry[Instance] = nil
-                continue
-            end
+            -- Entries are removed by the Destroying hook. A temporarily unparented
+            -- instance must stay registered or it keeps the old theme forever.
             for Property, Value in Properties do
                 local Resolved = Theme.Resolve(Value)
                 if Resolved ~= nil then
@@ -943,13 +943,17 @@ __MODULES["theme/Theme"] = function()
     end
 
     function Library:SetBlur(Enabled: boolean, Strength: any?)
+        local WasEnabled = Library.BlurEnabled
         Library.BlurEnabled = Enabled == true
         if Strength ~= nil then Library.BlurStrength = Strength end
         if not HasNativeUIBlur then
             if Library.BlurEnabled then
+                if not WasEnabled then
+                    Library._PreBlurTransparency = Library.UITransparency
+                end
                 Library:SetTransparency(ComputeFallbackGlassAlpha())
-            else
-                Library:SetTransparency(0)
+            elseif WasEnabled then
+                Library:SetTransparency(Library._PreBlurTransparency or 0)
             end
             return
         end
@@ -1074,6 +1078,74 @@ __MODULES["anim/Animator"] = function()
         end
     end
 
+    -- Damped springs (interruptible: retargeting keeps the current velocity).
+    local Springs: { [Instance]: { [string]: any } } = {}
+    local SpringConnection: RBXScriptConnection? = nil
+
+    local function StepSprings(Delta: number)
+        Delta = math.min(Delta, 1 / 20)
+        local Steps = math.max(1, math.ceil(Delta / (1 / 240)))
+        local Step = Delta / Steps
+        for Object, Properties in Springs do
+            for Property, State in Properties do
+                for _ = 1, Steps do
+                    local Force = (State.Target - State.Value) * State.Stiffness - State.Velocity * State.Friction
+                    State.Velocity += Force * Step
+                    State.Value += State.Velocity * Step
+                end
+                local Settled = math.abs(State.Target - State.Value) < State.Epsilon
+                    and math.abs(State.Velocity) < State.Epsilon * 10
+                if Settled then
+                    State.Value = State.Target
+                    Properties[Property] = nil
+                end
+                State.Apply(State.Value)
+                if Settled and State.Done then
+                    State.Done()
+                end
+            end
+            if next(Properties) == nil or (Object :: any).Parent == nil then
+                Springs[Object] = nil
+            end
+        end
+        if next(Springs) == nil and SpringConnection then
+            SpringConnection:Disconnect()
+            SpringConnection = nil
+        end
+    end
+
+    function Animator.Spring(Object: Instance, Key: string, From: number, Target: number, Stiffness: number, Damping: number, Epsilon: number, Apply: (number) -> (), Done: (() -> ())?)
+        local Properties = Springs[Object]
+        local State = Properties and Properties[Key]
+        if not Library.Animations.Enabled then
+            if Properties then
+                Properties[Key] = nil
+            end
+            Apply(Target)
+            if Done then
+                Done()
+            end
+            return
+        end
+        if not Properties then
+            Properties = {}
+            Springs[Object] = Properties
+        end
+        if not State then
+            State = { Value = From, Velocity = 0 }
+            Properties[Key] = State
+        end
+        State.Target = Target
+        State.Stiffness = Stiffness
+        State.Friction = 2 * Damping * math.sqrt(Stiffness)
+        State.Epsilon = Epsilon
+        State.Apply = Apply
+        State.Done = Done
+        if not SpringConnection then
+            SpringConnection = RunService.RenderStepped:Connect(StepSprings)
+        end
+    end
+
     -- Press feedback through a UIScale child.
     function Animator.PressScale(Gui: GuiObject): UIScale
         local Scale = Gui:FindFirstChild("PressScale") :: UIScale?
@@ -1086,8 +1158,63 @@ __MODULES["anim/Animator"] = function()
         return Scale :: UIScale
     end
 
+    -- Material-style pressed corner, stepped by control height.
+    local function PressedRadius(Height: number): number
+        if Height <= 24 then
+            return math.floor(Height * 0.25)
+        elseif Height <= 32 then
+            return 8
+        elseif Height <= 48 then
+            return 12
+        elseif Height <= 64 then
+            return 16
+        end
+        return 20
+    end
+
+    local RestCorners: { [UICorner]: UDim } = setmetatable({}, { __mode = "k" }) :: any
+
+    -- Pills squish into a rounded rect while held, then return to their own radius.
+    local function MorphCorner(Gui: GuiObject, Pressed: boolean, Height: number)
+        local Corner = Gui:FindFirstChildOfClass("UICorner")
+        if not Corner or Height <= 0 then
+            return
+        end
+        local Rest = RestCorners[Corner]
+        if not Rest then
+            if not Pressed then
+                return
+            end
+            Rest = Corner.CornerRadius
+        end
+        local RestPixels = math.min(Rest.Scale * Height + Rest.Offset, Height / 2)
+        -- Only round-ended controls morph; cards and soft rects keep their shape.
+        if RestPixels < Height / 2 - 1 then
+            return
+        end
+        RestCorners[Corner] = Rest
+        local Target = if Pressed then PressedRadius(Height) else RestPixels
+        Animator.Spring(Corner, "Radius", Corner.CornerRadius.Scale * Height + Corner.CornerRadius.Offset, Target, 700, 0.8, 0.1, function(Value)
+            Corner.CornerRadius = UDim.new(0, math.clamp(Value, 0, Height / 2))
+        end, if Pressed then nil else function()
+            Corner.CornerRadius = Rest :: UDim
+            RestCorners[Corner] = nil
+        end)
+    end
+
+    -- Small controls grow under the finger; wide rows compress so they never clip.
     function Animator.Press(Gui: GuiObject, Pressed: boolean, Amount: number?)
-        Animator.Tween(Animator.PressScale(Gui), { Scale = if Pressed then (Amount or 0.96) else 1 }, if Pressed then "Fast" else "Spring")
+        local Scale = Animator.PressScale(Gui)
+        local Factor = math.max(0.01, Scale.Scale * Library.DPIScale)
+        local Width = Gui.AbsoluteSize.X / Factor
+        local Height = Gui.AbsoluteSize.Y / Factor
+        local Small = math.max(Width, Height) <= 64
+        local Target = if not Pressed then 1 elseif Small then 1.1 else math.max(Amount or 0.97, 0.97)
+
+        Animator.Spring(Scale, "Scale", Scale.Scale, Target, if Pressed then 600 else 320, if Pressed then 0.72 else 0.45, 0.001, function(Value)
+            Scale.Scale = Value
+        end)
+        MorphCorner(Gui, Pressed, Height)
     end
 
     -- Continuous rotation, returns a stop function.
@@ -1517,13 +1644,37 @@ __MODULES["render/Primitives"] = function()
         Small = 6,
     }
 
-    function Primitives.Rim(Parent: GuiObject, _Strength: number?): UIStroke
-        return New("UIStroke", {
-            Color = "OutlineColor",
-            Transparency = 1,
+    -- Specular glass edge: bright top-left, faint in the middle, soft bounce bottom-right.
+    function Primitives.Rim(Parent: GuiObject, Strength: number?): UIStroke
+        local Visible = math.clamp(1 - (Strength or 0.4), 0, 1)
+        local Stroke = New("UIStroke", {
+            Color = "WhiteColor",
+            Transparency = if Library.LiquidGlass then Visible else 1,
             Thickness = 1,
             Parent = Parent,
         })
+        New("UIGradient", {
+            Rotation = 60,
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0),
+                NumberSequenceKeypoint.new(0.35, 0.85),
+                NumberSequenceKeypoint.new(0.65, 0.92),
+                NumberSequenceKeypoint.new(1, 0.45),
+            }),
+            Parent = Stroke,
+        })
+        Library._Rims[Stroke] = Visible
+        Stroke.Destroying:Once(function()
+            Library._Rims[Stroke] = nil
+        end)
+        return Stroke
+    end
+
+    function Library:SetLiquidGlass(Enabled: boolean)
+        Library.LiquidGlass = Enabled == true
+        for Stroke, Visible in Library._Rims do
+            Stroke.Transparency = if Library.LiquidGlass then Visible else 1
+        end
     end
 
     function Primitives.Sheen(_Parent: GuiObject, _Amount: number?): UIGradient?
@@ -13196,7 +13347,7 @@ __MODULES["window/Window"] = function()
         })
         local ShellCorner = Create.Corner(Shell, Config.CornerRadius or 12)
         table.insert(Library._Corners, { Corner = ShellCorner, Scale = 1 })
-        Create.Stroke(Shell, "OutlineColor", 0.18, 1)
+        Primitives.Rim(Shell, 0.5)
         Primitives.Shadow(if Primitives.HasNativeUIShadow then Shell else Root, 52, 0.36)
         Primitives.Bevel(Shell, 0.86)
         Theme.RegisterUIBlur(Shell)
@@ -16636,6 +16787,8 @@ __MODULES["features/MobileToggle"] = function()
         })
         Create.Corner(Orb, "full")
         local Rim = Primitives.Rim(Orb, 0.58)
+        Library._Rims[Rim] = nil -- the orb already has an accent ring
+        Rim.Enabled = false
         Primitives.Sheen(Orb, 0.16)
 
         local AccentRing = Create.Stroke(Orb, "AccentColor", 0.35, 1.5)
