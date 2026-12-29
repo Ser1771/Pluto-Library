@@ -16,7 +16,10 @@
 ]]
 
 local repo = "https://raw.githubusercontent.com/Ser1771/Pluto-Library/main/"
-local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
+-- Uses the updated Library.lua from your executor's workspace folder.
+-- After uploading it to your repo, change this back to game:HttpGet(repo .. "Library.lua").
+assert(isfile and isfile("Library.lua"), "Put the new Library.lua in your workspace folder first")
+local Library = loadstring(readfile("Library.lua"))()
 local ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
 local SaveManager = loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))()
 
@@ -517,7 +520,101 @@ Window:AddSettingsTab({
     ThemeManager = ThemeManager,
 })
 
+--// 8. Live Tab: Graph, Console, Table + Glass controls \\--
+local LiveTab = Window:AddTab({ Name = "Live", Icon = "eye", Section = "Data" })
+local StyleBox = LiveTab:AddLeftGroupbox("Glass & Style", "sparkles")
+local DataBox = LiveTab:AddRightGroupbox("Live Data", "list")
+
+local Console = DataBox:AddConsole({ Text = "Console", Height = 120 })
+
+DataBox:AddGraph({
+    Text = "Memory",
+    Suffix = " MB",
+    Source = function()
+        return Stats:GetTotalMemoryUsageMb()
+    end,
+})
+
+local PlayerTable = DataBox:AddTable({ Text = "Players", Columns = { "Name", "Account age" } })
+local function RefreshPlayers()
+    local Rows = {}
+    for _, Player in game:GetService("Players"):GetPlayers() do
+        table.insert(Rows, { Player.Name, Player.AccountAge })
+    end
+    PlayerTable:SetRows(Rows)
+end
+RefreshPlayers()
+
+-- Glass settings are applied together, shortly after the last change.
+local GlassTicket = 0
+local function ApplyGlass()
+    GlassTicket += 1
+    local Mine = GlassTicket
+    task.delay(0.25, function()
+        if Mine ~= GlassTicket or Library.Unloaded then
+            return
+        end
+        Library:SetGlass(Toggles.GlassEnabled.Value, {
+            Transparency = Options.GlassClarity.Value / 100,
+            Liquid = Toggles.GlassLiquid.Value,
+            Refraction = Toggles.GlassRefraction.Value,
+            Frost = Toggles.GlassFrost.Value,
+        })
+        Console:Log(Toggles.GlassEnabled.Value and "Glass updated" or "Glass off", "accent")
+    end)
+end
+
+StyleBox:AddToggle("GlassEnabled", { Text = "Glass", Default = true, Callback = ApplyGlass })
+StyleBox:AddToggle("GlassLiquid", { Text = "Liquid edges & tabs", Default = true, Callback = ApplyGlass })
+StyleBox:AddToggle("GlassRefraction", { Text = "World refraction (PC)", Default = true, Callback = ApplyGlass })
+StyleBox:AddToggle("GlassFrost", { Text = "Frost blur", Default = true, Callback = ApplyGlass })
+StyleBox:AddSlider("GlassClarity", {
+    Text = "Clarity",
+    Default = 45,
+    Min = 20,
+    Max = 70,
+    Rounding = 0,
+    Suffix = "%",
+    Callback = ApplyGlass,
+})
+StyleBox:AddToggle("AccentGradient", {
+    Text = "Two-color accent",
+    Default = false,
+    Callback = function(V)
+        Library:SetAccentGradient(V and Color3.fromRGB(196, 130, 255) or nil)
+    end,
+})
+StyleBox:AddToggle("CompactMode", {
+    Text = "Compact mode",
+    Default = false,
+    Callback = function(V)
+        Library:SetCompact(V)
+    end,
+})
+StyleBox:AddButton({
+    Text = "Open Command Palette",
+    Icon = "search",
+    Func = function()
+        Library:OpenPalette()
+    end,
+})
+StyleBox:AddButton({
+    Text = "Refresh Player Table",
+    Func = function()
+        RefreshPlayers()
+        Console:Log("Player list refreshed", "success")
+    end,
+})
+
+-- Favorites tab, right-click / long-press menu, Ctrl+P, tab drop, floating toolbar
+Library:EnableExtras(Window)
+
 SaveManager:LoadAutoloadConfig()
+
+ApplyGlass()
+if Toggles.CompactMode.Value then
+    Library:SetCompact(true)
+end
 
 Library:Alert({
     Text = "<b>Pluto Library v2.1</b> loaded — RightControl or Floating Orb to toggle!",
